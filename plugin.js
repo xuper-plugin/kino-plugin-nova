@@ -89,20 +89,28 @@ var nova = {
 
 // src/model.js
 var IMG = "https://image.tmdb.org/t/p/";
+var enc = (s) => encodeURIComponent(s || "");
+var dec = (s) => {
+  try {
+    return decodeURIComponent(s || "");
+  } catch {
+    return s || "";
+  }
+};
 var ref = {
-  movie: (tmdbId, year) => "m:" + tmdbId + ":" + (year || ""),
+  movie: (tmdbId, year, title) => "m:" + tmdbId + ":" + (year || "") + ":" + enc(title),
   series: (tmdbId, novaId) => "s:" + tmdbId + ":" + novaId,
-  episode: (tmdbId, season, episode, year) => "e:" + tmdbId + ":" + season + ":" + episode + ":" + (year || ""),
+  episode: (tmdbId, season, episode, year, title) => "e:" + tmdbId + ":" + season + ":" + episode + ":" + (year || "") + ":" + enc(title),
   animeShow: (novaId) => "n:" + novaId,
-  animeEp: (tmdbId, season, episode) => "a:" + tmdbId + ":" + season + ":" + episode,
+  animeEp: (tmdbId, season, episode, title) => "a:" + tmdbId + ":" + season + ":" + episode + ":" + enc(title),
   channel: (id) => "c:" + id,
   parse(r) {
     const p = String(r || "").split(":");
     const kind = p[0];
-    if (kind === "m") return { kind: "movie", tmdbId: +p[1], year: p[2] ? +p[2] : void 0 };
+    if (kind === "m") return { kind: "movie", tmdbId: +p[1], year: p[2] ? +p[2] : void 0, title: dec(p.slice(3).join(":")) };
     if (kind === "s") return { kind: "series", tmdbId: +p[1], novaId: +p[2] };
-    if (kind === "e") return { kind: "episode", tmdbId: +p[1], season: +p[2], episode: +p[3], year: p[4] ? +p[4] : void 0 };
-    if (kind === "a") return { kind: "animeEp", tmdbId: +p[1], season: +p[2], episode: +p[3] };
+    if (kind === "e") return { kind: "episode", tmdbId: +p[1], season: +p[2], episode: +p[3], year: p[4] ? +p[4] : void 0, title: dec(p.slice(5).join(":")) };
+    if (kind === "a") return { kind: "animeEp", tmdbId: +p[1], season: +p[2], episode: +p[3], title: dec(p.slice(4).join(":")) };
     if (kind === "n") return { kind: "animeShow", novaId: +p[1] };
     if (kind === "c") return { kind: "channel", id: p.slice(1).join(":") };
     return { kind: null };
@@ -116,7 +124,7 @@ function img(url, size) {
 function movieItem(m) {
   return {
     id: String(m.id),
-    ref: ref.movie(m.tmdb_id, m.year),
+    ref: ref.movie(m.tmdb_id, m.year, m.title),
     title: m.title,
     kind: "movie",
     year: m.year || void 0,
@@ -134,7 +142,7 @@ function seriesItem(s) {
     id: String(s.id),
     ref: ref.series(s.tmdb_id, s.id),
     title: s.title || s.name,
-    kind: "tv",
+    kind: "series",
     year: s.year || void 0,
     overview: s.overview || void 0,
     poster: img(s.poster_url, "w500"),
@@ -150,7 +158,7 @@ function animeItem(a) {
     id: String(a.id),
     ref: ref.animeShow(a.id),
     title: a.title || a.name,
-    kind: "tv",
+    kind: "series",
     year: a.year || void 0,
     overview: a.overview || void 0,
     poster: img(a.poster_url, "w500"),
@@ -224,12 +232,13 @@ async function episodes(r) {
 async function seriesEpisodes(tmdbId, novaId) {
   const detail = await nova.seriesDetail(novaId);
   const year = detail && detail.year;
+  const stitle = detail && (detail.title || detail.name);
   const out = [];
   for (const s of arr2(detail && detail.seasons)) {
     for (const e of arr2(s.episodes)) {
       out.push({
         id: s.number + "x" + e.number,
-        ref: ref.episode(tmdbId, s.number, e.number, year),
+        ref: ref.episode(tmdbId, s.number, e.number, year, stitle),
         season: s.number,
         episode: e.number,
         title: e.title || "Episodio " + e.number,
@@ -245,12 +254,13 @@ async function seriesEpisodes(tmdbId, novaId) {
 async function animeEpisodes(novaId) {
   const detail = await nova.anime(novaId);
   const tmdbId = detail && detail.tmdb_id;
+  const atitle = detail && (detail.title || detail.name);
   const out = [];
   for (const s of arr2(detail && detail.seasons)) {
     for (const e of arr2(s.episodes)) {
       out.push({
         id: s.number + "x" + e.number,
-        ref: ref.animeEp(tmdbId, s.number, e.number),
+        ref: ref.animeEp(tmdbId, s.number, e.number, atitle),
         season: s.number,
         episode: e.number,
         title: e.title || "Episodio " + e.number,
@@ -368,9 +378,9 @@ async function resolve(r) {
     return out;
   }
   let resp;
-  if (p.kind === "movie") resp = await nova.vodMovieSources(p.tmdbId, void 0, p.year);
-  else if (p.kind === "episode") resp = await nova.vodEpisodeSources(p.tmdbId, p.season, p.episode, void 0, p.year);
-  else if (p.kind === "animeEp") resp = await nova.vodEpisodeSources(p.tmdbId, p.season, p.episode, void 0, void 0, void 0, true);
+  if (p.kind === "movie") resp = await nova.vodMovieSources(p.tmdbId, p.title, p.year);
+  else if (p.kind === "episode") resp = await nova.vodEpisodeSources(p.tmdbId, p.season, p.episode, p.title, p.year);
+  else if (p.kind === "animeEp") resp = await nova.vodEpisodeSources(p.tmdbId, p.season, p.episode, p.title, void 0, void 0, true);
   else throw kino.error("not_found");
   const embeds = embedsOf(resp);
   if (!embeds.length) throw kino.error("not_found", "Sin fuentes");

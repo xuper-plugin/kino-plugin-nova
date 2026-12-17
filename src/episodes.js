@@ -16,12 +16,13 @@ export async function episodes(r) {
 async function seriesEpisodes(tmdbId, novaId) {
   const detail = await nova.seriesDetail(novaId);
   const year = detail && detail.year;
+  const stitle = detail && (detail.title || detail.name);
   const out = [];
   for (const s of arr(detail && detail.seasons)) {
     for (const e of arr(s.episodes)) {
       out.push({
         id: s.number + "x" + e.number,
-        ref: ref.episode(tmdbId, s.number, e.number, year),
+        ref: ref.episode(tmdbId, s.number, e.number, year, stitle),
         season: s.number,
         episode: e.number,
         title: e.title || ("Episodio " + e.number),
@@ -38,12 +39,13 @@ async function seriesEpisodes(tmdbId, novaId) {
 async function animeEpisodes(novaId) {
   const detail = await nova.anime(novaId);
   const tmdbId = detail && detail.tmdb_id;
+  const atitle = detail && (detail.title || detail.name);
   const out = [];
   for (const s of arr(detail && detail.seasons)) {
     for (const e of arr(s.episodes)) {
       out.push({
         id: s.number + "x" + e.number,
-        ref: ref.animeEp(tmdbId, s.number, e.number),
+        ref: ref.animeEp(tmdbId, s.number, e.number, atitle),
         season: s.number,
         episode: e.number,
         title: e.title || ("Episodio " + e.number),

@@ -132,9 +132,9 @@ export async function resolve(r) {
   }
 
   let resp;
-  if (p.kind === "movie") resp = await nova.vodMovieSources(p.tmdbId, undefined, p.year);
-  else if (p.kind === "episode") resp = await nova.vodEpisodeSources(p.tmdbId, p.season, p.episode, undefined, p.year);
-  else if (p.kind === "animeEp") resp = await nova.vodEpisodeSources(p.tmdbId, p.season, p.episode, undefined, undefined, undefined, true);
+  if (p.kind === "movie") resp = await nova.vodMovieSources(p.tmdbId, p.title, p.year);
+  else if (p.kind === "episode") resp = await nova.vodEpisodeSources(p.tmdbId, p.season, p.episode, p.title, p.year);
+  else if (p.kind === "animeEp") resp = await nova.vodEpisodeSources(p.tmdbId, p.season, p.episode, p.title, undefined, undefined, true);
   else throw kino.error("not_found");
 
   const embeds = embedsOf(resp);

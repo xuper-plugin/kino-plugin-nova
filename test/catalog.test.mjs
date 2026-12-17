@@ -31,7 +31,7 @@ const rows = await home();
 assert.ok(rows.length >= 2, "al menos 2 filas");
 const trending = rows.find((r) => r.id === "trending-movies");
 assert.ok(trending && trending.items.length, "fila de tendencias con items");
-assert.strictEqual(trending.items[0].ref, "m:1170608:2026");
+assert.strictEqual(trending.items[0].ref, "m:1170608:2026:" + encodeURIComponent("Dune: Parte tres"));
 assert.strictEqual(trending.items[0].title, "Dune: Parte tres");
 assert.strictEqual(trending.items[0].kind, "movie");
 

@@ -10,20 +10,26 @@ const IMG = "https://image.tmdb.org/t/p/";
 //   a:<tmdbId>:<season>:<episode>          episodio de anime
 //   n:<novaId>                   anime (para episodes)
 //   c:<channelId>                canal en vivo
+// El título va al final, URL-encoded (encodeURIComponent escapa ':', así que el
+// split por ':' es seguro). vod/sources de NOVA EXIGE title; sin él responde 422.
+const enc = (s) => encodeURIComponent(s || "");
+const dec = (s) => { try { return decodeURIComponent(s || ""); } catch { return s || ""; } };
+
 export const ref = {
-  movie: (tmdbId, year) => "m:" + tmdbId + ":" + (year || ""),
+  movie: (tmdbId, year, title) => "m:" + tmdbId + ":" + (year || "") + ":" + enc(title),
   series: (tmdbId, novaId) => "s:" + tmdbId + ":" + novaId,
-  episode: (tmdbId, season, episode, year) => "e:" + tmdbId + ":" + season + ":" + episode + ":" + (year || ""),
+  episode: (tmdbId, season, episode, year, title) =>
+    "e:" + tmdbId + ":" + season + ":" + episode + ":" + (year || "") + ":" + enc(title),
   animeShow: (novaId) => "n:" + novaId,
-  animeEp: (tmdbId, season, episode) => "a:" + tmdbId + ":" + season + ":" + episode,
+  animeEp: (tmdbId, season, episode, title) => "a:" + tmdbId + ":" + season + ":" + episode + ":" + enc(title),
   channel: (id) => "c:" + id,
   parse(r) {
     const p = String(r || "").split(":");
     const kind = p[0];
-    if (kind === "m") return { kind: "movie", tmdbId: +p[1], year: p[2] ? +p[2] : undefined };
+    if (kind === "m") return { kind: "movie", tmdbId: +p[1], year: p[2] ? +p[2] : undefined, title: dec(p.slice(3).join(":")) };
     if (kind === "s") return { kind: "series", tmdbId: +p[1], novaId: +p[2] };
-    if (kind === "e") return { kind: "episode", tmdbId: +p[1], season: +p[2], episode: +p[3], year: p[4] ? +p[4] : undefined };
-    if (kind === "a") return { kind: "animeEp", tmdbId: +p[1], season: +p[2], episode: +p[3] };
+    if (kind === "e") return { kind: "episode", tmdbId: +p[1], season: +p[2], episode: +p[3], year: p[4] ? +p[4] : undefined, title: dec(p.slice(5).join(":")) };
+    if (kind === "a") return { kind: "animeEp", tmdbId: +p[1], season: +p[2], episode: +p[3], title: dec(p.slice(4).join(":")) };
     if (kind === "n") return { kind: "animeShow", novaId: +p[1] };
     if (kind === "c") return { kind: "channel", id: p.slice(1).join(":") };
     return { kind: null };
@@ -40,7 +46,7 @@ function img(url, size) {
 export function movieItem(m) {
   return {
     id: String(m.id),
-    ref: ref.movie(m.tmdb_id, m.year),
+    ref: ref.movie(m.tmdb_id, m.year, m.title),
     title: m.title,
     kind: "movie",
     year: m.year || undefined,
@@ -59,7 +65,7 @@ export function seriesItem(s) {
     id: String(s.id),
     ref: ref.series(s.tmdb_id, s.id),
     title: s.title || s.name,
-    kind: "tv",
+    kind: "series",
     year: s.year || undefined,
     overview: s.overview || undefined,
     poster: img(s.poster_url, "w500"),
@@ -76,7 +82,7 @@ export function animeItem(a) {
     id: String(a.id),
     ref: ref.animeShow(a.id),
     title: a.title || a.name,
-    kind: "tv",
+    kind: "series",
     year: a.year || undefined,
     overview: a.overview || undefined,
     poster: img(a.poster_url, "w500"),
