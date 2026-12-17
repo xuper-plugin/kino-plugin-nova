@@ -22,14 +22,15 @@ function genreRows(items) {
 }
 
 // Título y tipo de un rail de recommendations (key/genre/kind/contentType).
+// El app titula los rails personalizados "<Género> para ti"; el principal, "Para ti".
 const RAIL_TITLES = { trending: "Tendencia", popular: "Popular", recent: "Novedades", new: "Novedades",
-  for_you: "Para ti", foryou: "Para ti", top: "Lo más visto", because: "Porque viste algo así",
-  recommended: "Recomendado para ti", action: "Acción", drama: "Drama", comedy: "Comedia" };
+  top: "Lo más visto", because: "Porque viste algo así", recommended: "Recomendado para ti" };
 function railTitle(rail) {
-  if (rail.genre) return cap(rail.genre);
+  if (rail.genre) return cap(rail.genre) + " para ti";
   const key = String(rail.key || "").toLowerCase();
+  if (key.includes("for_you") || key.includes("foryou") || key.includes("para")) return "Para ti";
   for (const k in RAIL_TITLES) if (key.includes(k)) return RAIL_TITLES[k];
-  return key ? cap(key) : "Recomendado";
+  return key ? cap(key) : "Para ti";
 }
 function railKind(rail) {
   const t = String(rail.kind || rail.contentType || "").toLowerCase();

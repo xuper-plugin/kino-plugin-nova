@@ -241,20 +241,16 @@ var RAIL_TITLES = {
   popular: "Popular",
   recent: "Novedades",
   new: "Novedades",
-  for_you: "Para ti",
-  foryou: "Para ti",
   top: "Lo m\xE1s visto",
   because: "Porque viste algo as\xED",
-  recommended: "Recomendado para ti",
-  action: "Acci\xF3n",
-  drama: "Drama",
-  comedy: "Comedia"
+  recommended: "Recomendado para ti"
 };
 function railTitle(rail2) {
-  if (rail2.genre) return cap(rail2.genre);
+  if (rail2.genre) return cap(rail2.genre) + " para ti";
   const key = String(rail2.key || "").toLowerCase();
+  if (key.includes("for_you") || key.includes("foryou") || key.includes("para")) return "Para ti";
   for (const k in RAIL_TITLES) if (key.includes(k)) return RAIL_TITLES[k];
-  return key ? cap(key) : "Recomendado";
+  return key ? cap(key) : "Para ti";
 }
 function railKind(rail2) {
   const t = String(rail2.kind || rail2.contentType || "").toLowerCase();
