@@ -1,7 +1,7 @@
 {
   "id": "nova",
   "name": "NOVA",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "apiVersion": 31,
   "discoverable": false,
   "recommends": [
@@ -60,9 +60,9 @@
     "movies",
     "series"
   ],
-  "color": "#8B5CF6",
+  "color": "#7C3AED",
   "theme": {
-    "accent": "#8B5CF6",
+    "accent": "#7C3AED",
     "onAccent": "#FFFFFF",
     "background": "#0B0A10",
     "surface": "#17132A",
@@ -94,6 +94,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "5611eaf8126f261b1088f8a7d36fac92fe46e0a61289bb42b63af28d42a7f7761528c05df5741b21bea17c7b715743a802ae40c122c4d47b8ce75dd7de86af04"
+    "value": "b28964a390c7b9334e11cead34a7cb42ecb6808a378fd347a2e3499cbcbd47e425ce7aed55cfe4d15e57576afa302c1c69e71dff0e18870ba272422a47e2b408"
   }
 }
