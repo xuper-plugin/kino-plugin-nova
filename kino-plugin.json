@@ -1,11 +1,12 @@
 {
   "id": "nova",
   "name": "NOVA",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "apiVersion": 31,
   "discoverable": false,
   "recommends": [
-    "xuper-plugin/kino-plugin-kino-resolver"
+    "xuper-plugin/kino-plugin-kino-resolver",
+    "kinotvapp/kino-plugin-imdb-api"
   ],
   "consumes": {
     "resolver": {
@@ -15,6 +16,14 @@
         "resolve",
         "normalizeHost",
         "rank"
+      ]
+    },
+    "imdb": {
+      "repo": "kinotvapp/kino-plugin-imdb-api",
+      "door": "imdb",
+      "calls": [
+        "fromTmdb",
+        "trailer"
       ]
     }
   },
@@ -37,6 +46,13 @@
     "channels",
     "screen"
   ],
+  "enhancements": {
+    "40": {
+      "capabilities": [
+        "trailer"
+      ]
+    }
+  },
   "fetchHosts": "any",
   "streamHosts": "any",
   "liveStreamHosts": "any",
@@ -52,6 +68,46 @@
     "surface": "#17132A",
     "highlight": "#CBB6F7"
   },
+  "appThemes": [
+    {
+      "id": "nova",
+      "name": {
+        "es": "NOVA",
+        "en": "NOVA"
+      },
+      "colors": {
+        "accent": "#7C3AED",
+        "onAccent": "#FFFFFF",
+        "background": "#0B0A10",
+        "surface": "#17132A",
+        "surfaceHigh": "#241C3A",
+        "railPanel": "#120F1E"
+      },
+      "background": {
+        "type": "gradient",
+        "colors": [
+          "#0B0A10",
+          "#1A0A2E"
+        ],
+        "angle": 180
+      },
+      "shape": {
+        "cardRadius": 14,
+        "buttonRadius": 24,
+        "chipRadius": 20
+      },
+      "adjustable": {
+        "colors.accent": {
+          "swatches": [
+            "#7C3AED",
+            "#8B5CF6",
+            "#6D28D9",
+            "#C026D3"
+          ]
+        }
+      }
+    }
+  ],
   "section": {
     "label": "NOVA",
     "labelEn": "NOVA"
@@ -78,6 +134,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "499477f9ab357114828021a7bf75afc47c2f1545b4842e0dba7487f54f5ad7eec1ede7f8194bdfd3cad378c8c4fe5de54cff76513ce9de161de091d54bf47707"
+    "value": "ecf0f77a9fbcce6f8c46cd1c49234437e5d31e65ee3529a550912af6c45912fc5de9e6ab591e2b6812d25e72b5d7c47a387eb9318ee9bea8a6458a879a134800"
   }
 }

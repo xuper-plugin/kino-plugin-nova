@@ -18,3 +18,4 @@ export async function liveSearch(arg) { return liveSrch(arg || {}); }
 
 export { section, screen, screenEvent } from "./ui/screen.js";
 export { panel, panelAction } from "./ui/panel.js";
+export { trailer } from "./trailer.js";
