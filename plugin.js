@@ -71,6 +71,9 @@ var nova = {
     "vod/sources/tv/" + tmdbId + "/" + season + "/" + episode,
     { title, year, imdb_id: imdbId, is_anime: !!isAnime, language }
   ),
+  // Resolver propio de NOVA (server-side): abre embeds que el kino-resolver no conoce
+  // (vidlink, moviesapi, vidzee, castletv, unlimplay...). Devuelve {success, sources:[{url,...}]}.
+  unifiedResolve: (embedUrl) => get("unified/episode-sources", { url: embedUrl }),
   movieSources: (tmdbId, imdbId) => get("sources/movie/" + tmdbId, { imdb_id: imdbId }),
   tvSources: (tmdbId, season, episode, imdbId) => get("sources/tv/" + tmdbId + "/" + season + "/" + episode, { imdb_id: imdbId }),
   // --- canales en vivo ---
@@ -275,6 +278,10 @@ async function animeEpisodes(novaId) {
 // src/resolve.js
 var PLAYER_UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Mobile Safari/537.36";
 var TORRENT = /magnet:|torrent|torrentio|comet|mediafusion|debrid/i;
+var RESOLVER_HOSTS = /voe|streamwish|streamtape|mp4upload|vidoza|uqload|vidmoly|streamvid|fastream|streamhide|supervideo|ok\.ru|okru|zures|goodstream|nupload|mixdrop|mxdrop|wolfstream|lulustream|gamovideo|doodstream|dood|filemoon|hexload|savefiles|rpmvid|sendvid|turboembed|vidguard|vidara|yandex|abyss|hubcloud/i;
+function knownToResolver(embed) {
+  return RESOLVER_HOSTS.test((embed.embed_url || embed.origin_url || "") + " " + (embed.host || "") + " " + (embed.provider || ""));
+}
 function getKino2() {
   return globalThis.kino;
 }
@@ -310,6 +317,24 @@ async function viaResolver(embedUrl) {
   const mime = pick.kind === "hls" || /\.m3u8(\?|$)/i.test(pick.url) ? "application/vnd.apple.mpegurl" : void 0;
   return { url: pick.url, headers, mime, subtitles: res.subtitles };
 }
+async function viaNovaServer(embedUrl) {
+  let resp;
+  try {
+    resp = await nova.unifiedResolve(embedUrl);
+  } catch {
+    return null;
+  }
+  const list = resp && resp.sources || [];
+  const s = list.find((x) => x && (x.url || x.file) && !isTorrent({ url: x.url || x.file }));
+  if (!s) return null;
+  const url = s.url || s.file;
+  const headers = { Referer: embedUrl, "User-Agent": PLAYER_UA };
+  const mime = /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : void 0;
+  return { url, headers, mime };
+}
+async function resolveOne(embedUrl) {
+  return await viaResolver(embedUrl) || await viaNovaServer(embedUrl);
+}
 function lazyRef(embedUrl) {
   return "l:" + encodeURIComponent(embedUrl);
 }
@@ -323,7 +348,16 @@ function parseLazy(r) {
 }
 function embedsOf(resp) {
   const list = resp && resp.sources || [];
-  return list.filter((e) => e && (e.embed_url || e.origin_url) && !isTorrent(e)).sort((a, b) => (a.priority == null ? 999 : a.priority) - (b.priority == null ? 999 : b.priority));
+  const pri = (e) => e.priority == null ? 999 : e.priority;
+  return list.filter((e) => e && (e.embed_url || e.origin_url) && !isTorrent(e)).sort((a, b) => {
+    const da = a.origin_url && !a.requires_extraction ? 0 : 1;
+    const db = b.origin_url && !b.requires_extraction ? 0 : 1;
+    if (da !== db) return da - db;
+    const ka = knownToResolver(a) ? 0 : 1;
+    const kb = knownToResolver(b) ? 0 : 1;
+    if (ka !== kb) return ka - kb;
+    return pri(a) - pri(b);
+  });
 }
 async function streamFromEmbeds(embeds) {
   const kino = getKino2();
@@ -334,7 +368,7 @@ async function streamFromEmbeds(embeds) {
     const label = (e.host || e.provider || "Servidor") + (e.quality ? " \xB7 " + e.quality : "");
     if (!primary) {
       const direct = directOf(e);
-      const s = direct || await viaResolver(embedUrl);
+      const s = direct || await resolveOne(embedUrl);
       if (s) {
         primary = { ...s, label };
         continue;
@@ -360,8 +394,7 @@ async function resolve(r) {
   const kino = getKino2();
   const lazy = parseLazy(r);
   if (lazy) {
-    const direct = null;
-    const s = direct || await viaResolver(lazy);
+    const s = await resolveOne(lazy);
     if (!s) throw kino.error("unavailable", "El servidor no respondi\xF3");
     return { url: s.url, headers: s.headers, mime: s.mime, subtitles: s.subtitles };
   }

@@ -68,6 +68,10 @@ export const nova = {
   vodEpisodeSources: (tmdbId, season, episode, title, year, imdbId, isAnime = false, language = "latam") =>
     get("vod/sources/tv/" + tmdbId + "/" + season + "/" + episode,
       { title, year, imdb_id: imdbId, is_anime: !!isAnime, language }),
+  // Resolver propio de NOVA (server-side): abre embeds que el kino-resolver no conoce
+  // (vidlink, moviesapi, vidzee, castletv, unlimplay...). Devuelve {success, sources:[{url,...}]}.
+  unifiedResolve: (embedUrl) => get("unified/episode-sources", { url: embedUrl }),
+
   movieSources: (tmdbId, imdbId) => get("sources/movie/" + tmdbId, { imdb_id: imdbId }),
   tvSources: (tmdbId, season, episode, imdbId) =>
     get("sources/tv/" + tmdbId + "/" + season + "/" + episode, { imdb_id: imdbId }),

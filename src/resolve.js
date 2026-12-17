@@ -8,6 +8,15 @@ import { ref } from "./model.js";
 const PLAYER_UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Mobile Safari/537.36";
 const TORRENT = /magnet:|torrent|torrentio|comet|mediafusion|debrid/i;
 
+// Hosts que el kino-resolver sabe abrir (33 extractores). Los demás embeds de NOVA
+// (vidlink, moviesapi, vidzee, castletv, unlimplay, netmirror, mapple...) van al
+// resolver propio de NOVA (unified/episode-sources). Se priorizan estos primero.
+const RESOLVER_HOSTS = /voe|streamwish|streamtape|mp4upload|vidoza|uqload|vidmoly|streamvid|fastream|streamhide|supervideo|ok\.ru|okru|zures|goodstream|nupload|mixdrop|mxdrop|wolfstream|lulustream|gamovideo|doodstream|dood|filemoon|hexload|savefiles|rpmvid|sendvid|turboembed|vidguard|vidara|yandex|abyss|hubcloud/i;
+
+function knownToResolver(embed) {
+  return RESOLVER_HOSTS.test((embed.embed_url || embed.origin_url || "") + " " + (embed.host || "") + " " + (embed.provider || ""));
+}
+
 function getKino() {
   return globalThis.kino;
 }
@@ -60,6 +69,28 @@ async function viaResolver(embedUrl) {
   return { url: pick.url, headers, mime, subtitles: res.subtitles };
 }
 
+// Fallback: resolver propio de NOVA (server-side) para hosts que el kino-resolver no abre.
+async function viaNovaServer(embedUrl) {
+  let resp;
+  try {
+    resp = await nova.unifiedResolve(embedUrl);
+  } catch {
+    return null;
+  }
+  const list = (resp && resp.sources) || [];
+  const s = list.find((x) => x && (x.url || x.file) && !isTorrent({ url: x.url || x.file }));
+  if (!s) return null;
+  const url = s.url || s.file;
+  const headers = { Referer: embedUrl, "User-Agent": PLAYER_UA };
+  const mime = /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : undefined;
+  return { url, headers, mime };
+}
+
+// Abre un embed: primero el kino-resolver; si no puede, el resolver propio de NOVA.
+async function resolveOne(embedUrl) {
+  return (await viaResolver(embedUrl)) || (await viaNovaServer(embedUrl));
+}
+
 // ref perezoso de una alternativa: resuelve un solo embed al elegirlo.
 function lazyRef(embedUrl) {
   return "l:" + encodeURIComponent(embedUrl);
@@ -72,8 +103,18 @@ function parseLazy(r) {
 // Lista de embeds (sin torrent) de una respuesta de fuentes de NOVA.
 function embedsOf(resp) {
   const list = (resp && resp.sources) || [];
+  const pri = (e) => (e.priority == null ? 999 : e.priority);
+  // directos primero, luego hosts que el kino-resolver conoce, luego el resto; y por prioridad.
   return list.filter((e) => e && (e.embed_url || e.origin_url) && !isTorrent(e))
-    .sort((a, b) => (a.priority == null ? 999 : a.priority) - (b.priority == null ? 999 : b.priority));
+    .sort((a, b) => {
+      const da = a.origin_url && !a.requires_extraction ? 0 : 1;
+      const db = b.origin_url && !b.requires_extraction ? 0 : 1;
+      if (da !== db) return da - db;
+      const ka = knownToResolver(a) ? 0 : 1;
+      const kb = knownToResolver(b) ? 0 : 1;
+      if (ka !== kb) return ka - kb;
+      return pri(a) - pri(b);
+    });
 }
 
 // Construye el Stream de Kino a partir de una lista de embeds de NOVA.
@@ -86,7 +127,7 @@ async function streamFromEmbeds(embeds) {
     const label = (e.host || e.provider || "Servidor") + (e.quality ? " · " + e.quality : "");
     if (!primary) {
       const direct = directOf(e);
-      const s = direct || await viaResolver(embedUrl);
+      const s = direct || await resolveOne(embedUrl);
       if (s) { primary = { ...s, label }; continue; }
     } else {
       alternatives.push({ label, ref: lazyRef(embedUrl) });
@@ -112,8 +153,7 @@ export async function resolve(r) {
   // alternativa perezosa: resolver un único embed
   const lazy = parseLazy(r);
   if (lazy) {
-    const direct = null; // una alternativa perezosa siempre es un embed a resolver
-    const s = direct || await viaResolver(lazy);
+    const s = await resolveOne(lazy); // kino-resolver, con fallback al server de NOVA
     if (!s) throw kino.error("unavailable", "El servidor no respondió");
     return { url: s.url, headers: s.headers, mime: s.mime, subtitles: s.subtitles };
   }
