@@ -2,9 +2,10 @@
 // Todo sale del backend NOVA y se mapea con model.js.
 
 import { nova } from "./nova/api.js";
-import { movieItem, seriesItem, animeItem } from "./model.js";
+import { movieItem, seriesItem, animeItem, recItem } from "./model.js";
 
 function arr(x) { return Array.isArray(x) ? x : []; }
+const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1).replace(/[_-]+/g, " ") : "");
 
 // Filas por género, armadas de las películas ya traídas (sin llamadas extra).
 const GENRE_ORDER = ["Acción", "Comedia", "Terror", "Ciencia ficción", "Drama", "Animación",
@@ -20,16 +21,42 @@ function genreRows(items) {
   return rows;
 }
 
-// home() -> Row[] (con `kind` para repartir por pestaña). Kino las pinta como carruseles.
+// Título y tipo de un rail de recommendations (key/genre/kind/contentType).
+const RAIL_TITLES = { trending: "Tendencia", popular: "Popular", recent: "Novedades", new: "Novedades",
+  for_you: "Para ti", foryou: "Para ti", top: "Lo más visto", because: "Porque viste algo así",
+  recommended: "Recomendado para ti", action: "Acción", drama: "Drama", comedy: "Comedia" };
+function railTitle(rail) {
+  if (rail.genre) return cap(rail.genre);
+  const key = String(rail.key || "").toLowerCase();
+  for (const k in RAIL_TITLES) if (key.includes(k)) return RAIL_TITLES[k];
+  return key ? cap(key) : "Recomendado";
+}
+function railKind(rail) {
+  const t = String(rail.kind || rail.contentType || "").toLowerCase();
+  if (t.includes("movie")) return "movie";
+  if (t.includes("tv") || t.includes("serie")) return "tv";
+  return "mixed";
+}
+
+// home() -> Row[]. Rails personalizados del app (recommendations) + todo el catálogo + géneros.
 export async function home() {
-  const [tMovies, movies, tSeries, popSeries, recSeries, updSeries, anime, recAnime] = await Promise.all([
-    nova.trendingMovies(20), nova.movies(0, 150), nova.trendingSeries(20),
+  const [recs, tMovies, movies, tSeries, popSeries, recSeries, updSeries, anime, recAnime, cols] = await Promise.all([
+    nova.recommendations(), nova.trendingMovies(20), nova.movies(0, 150), nova.trendingSeries(20),
     nova.popularSeries(40), nova.recentSeries(40), nova.recentlyUpdatedSeries(40),
-    nova.animeTrending(30), nova.animes(40, 0, "recent"),
-  ].map((p) => p.catch(() => [])));
+    nova.animeTrending(30), nova.animes(40, 0, "recent"), nova.tvCollections(),
+  ].map((p) => p.catch(() => null)));
+
   const mv = arr(movies).map(movieItem);
-  const rows = [
-    { id: "trending-movies", title: "Películas en tendencia", kind: "movie", items: arr(tMovies).map(movieItem) },
+  const rows = [];
+  // 1) Top 10 / hero: tendencia de películas (buildHome usa rows[0] como Top 10)
+  rows.push({ id: "trending-movies", title: "Películas en tendencia", kind: "movie", items: arr(tMovies).map(movieItem) });
+  // 2) Rails personalizados del app (recommendations)
+  for (const rail of arr(recs && recs.rails)) {
+    const items = arr(rail.items).map(recItem).filter((it) => it.title && (it.poster || it.backdrop));
+    if (items.length >= 4) rows.push({ id: "rail:" + (rail.key || rail.genre || rows.length), title: railTitle(rail), kind: railKind(rail), items: items.slice(0, 30) });
+  }
+  // 3) Catálogo completo
+  rows.push(
     { id: "movies", title: "Películas nuevas", kind: "movie", items: mv, ref: "row:movies" },
     { id: "trending-series", title: "Series en tendencia", kind: "tv", items: arr(tSeries).map(seriesItem) },
     { id: "popular-series", title: "Series populares", kind: "tv", items: arr(popSeries).map(seriesItem), ref: "row:series-popular" },
@@ -37,9 +64,24 @@ export async function home() {
     { id: "updated-series", title: "Series actualizadas", kind: "tv", items: arr(updSeries).map(seriesItem) },
     { id: "anime", title: "Anime en tendencia", kind: "tv", items: arr(anime).map(animeItem) },
     { id: "anime-recent", title: "Anime reciente", kind: "tv", items: arr(recAnime).map(animeItem) },
-    ...genreRows(mv),
-  ];
-  return rows.filter((r) => r.items.length);
+  );
+  // 4) Colecciones de TV (si las hay)
+  for (const col of arr(cols && cols.collections)) {
+    const items = arr(col.items).map((x) => (x && x.type === "movie" ? movieItem(x) : seriesItem(x))).filter((it) => it.title);
+    if (items.length >= 4) rows.push({ id: "col:" + (col.id || col.title), title: col.title || "Colección", kind: "mixed", items: items.slice(0, 30) });
+  }
+  // 5) Filas por género (de las pelis ya traídas)
+  rows.push(...genreRows(mv));
+
+  // dedupe por título; descarta filas vacías
+  const seen = new Set();
+  return rows.filter((r) => {
+    if (!r.items.length) return false;
+    const t = r.title.toLowerCase();
+    if (seen.has(t)) return false;
+    seen.add(t);
+    return true;
+  });
 }
 
 // browse(ref, cursor) -> página de "Ver más" para una fila.

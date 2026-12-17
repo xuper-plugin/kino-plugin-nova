@@ -91,6 +91,24 @@ export function animeItem(a) {
   };
 }
 
+// RecommendedItemResponse (de los rails de recommendations) -> Item de Kino.
+export function recItem(r) {
+  const isMovie = String(r.type || "").toLowerCase() === "movie";
+  return {
+    id: String(r.id),
+    ref: isMovie ? ref.movie(r.tmdbId, r.year, r.title) : ref.series(r.tmdbId, r.id),
+    title: r.title,
+    kind: isMovie ? "movie" : "series",
+    year: r.year || undefined,
+    overview: r.overview || undefined,
+    poster: img(r.posterUrl, "w500"),
+    backdrop: img(r.backdropUrl, "w1280"),
+    rating: typeof r.rating === "number" ? r.rating : undefined,
+    ids: r.tmdbId ? { tmdb: r.tmdbId } : undefined,
+    genreSlugs: Array.isArray(r.genres) ? r.genres : undefined,
+  };
+}
+
 export function channelItem(c) {
   return {
     id: String(c.id),

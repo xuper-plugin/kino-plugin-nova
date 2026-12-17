@@ -10,6 +10,19 @@ function getKino() {
   return globalThis.kino;
 }
 
+// account_key estable del aparato (como el "device-<uuid>" del app), para recomendaciones.
+export function accountKey() {
+  const kino = getKino();
+  const st = kino.storage;
+  let k = st && st.get("nova:account_key");
+  if (!k) {
+    const u = kino.crypto && kino.crypto.uuid ? kino.crypto.uuid() : String(Date.now()) + Math.random().toString(36).slice(2);
+    k = "device-" + u;
+    try { st && st.set("nova:account_key", k); } catch { /* sin storage: no persiste */ }
+  }
+  return k;
+}
+
 function qs(params) {
   const parts = [];
   for (const k in params) {
@@ -50,6 +63,12 @@ export const nova = {
   trendingSeries: (limit = 20, window = "week") => get("series/trending", { limit, window }),
   animes: (limit = 60, skip = 0, sort = "recent") => get("anime/", { limit, skip, sort }),
   animeTrending: (limit = 20) => get("anime/trending", { limit }),
+
+  // --- recomendaciones (los rails dinámicos del home del app) ---
+  recommendations: (type) => get("recommendations/principal",
+    { account_key: accountKey(), kids: false, limit: 40, type }),
+  recommendationSeed: () => get("recommendations/seed", { kids: false }),
+  tvCollections: () => get("collections/tv"),
 
   // --- búsqueda ---
   searchMovies: (q, limit = 50, skip = 0) => get("movies/search", { q, limit, skip }),

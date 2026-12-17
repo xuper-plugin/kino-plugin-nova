@@ -19,6 +19,20 @@ var OKHTTP_UA = "okhttp/4.12.0";
 function getKino() {
   return globalThis.kino;
 }
+function accountKey() {
+  const kino = getKino();
+  const st = kino.storage;
+  let k = st && st.get("nova:account_key");
+  if (!k) {
+    const u = kino.crypto && kino.crypto.uuid ? kino.crypto.uuid() : String(Date.now()) + Math.random().toString(36).slice(2);
+    k = "device-" + u;
+    try {
+      st && st.set("nova:account_key", k);
+    } catch {
+    }
+  }
+  return k;
+}
 function qs(params) {
   const parts = [];
   for (const k in params) {
@@ -56,6 +70,13 @@ var nova = {
   trendingSeries: (limit = 20, window = "week") => get("series/trending", { limit, window }),
   animes: (limit = 60, skip = 0, sort = "recent") => get("anime/", { limit, skip, sort }),
   animeTrending: (limit = 20) => get("anime/trending", { limit }),
+  // --- recomendaciones (los rails dinámicos del home del app) ---
+  recommendations: (type) => get(
+    "recommendations/principal",
+    { account_key: accountKey(), kids: false, limit: 40, type }
+  ),
+  recommendationSeed: () => get("recommendations/seed", { kids: false }),
+  tvCollections: () => get("collections/tv"),
   // --- búsqueda ---
   searchMovies: (q, limit = 50, skip = 0) => get("movies/search", { q, limit, skip }),
   searchSeries: (q, limit = 50, skip = 0) => get("series/search", { q, limit, skip }),
@@ -169,11 +190,28 @@ function animeItem(a) {
     rating: typeof a.rating === "number" ? a.rating : void 0
   };
 }
+function recItem(r) {
+  const isMovie = String(r.type || "").toLowerCase() === "movie";
+  return {
+    id: String(r.id),
+    ref: isMovie ? ref.movie(r.tmdbId, r.year, r.title) : ref.series(r.tmdbId, r.id),
+    title: r.title,
+    kind: isMovie ? "movie" : "series",
+    year: r.year || void 0,
+    overview: r.overview || void 0,
+    poster: img(r.posterUrl, "w500"),
+    backdrop: img(r.backdropUrl, "w1280"),
+    rating: typeof r.rating === "number" ? r.rating : void 0,
+    ids: r.tmdbId ? { tmdb: r.tmdbId } : void 0,
+    genreSlugs: Array.isArray(r.genres) ? r.genres : void 0
+  };
+}
 
 // src/catalog.js
 function arr(x) {
   return Array.isArray(x) ? x : [];
 }
+var cap = (s) => s ? String(s).charAt(0).toUpperCase() + String(s).slice(1).replace(/[_-]+/g, " ") : "";
 var GENRE_ORDER = [
   "Acci\xF3n",
   "Comedia",
@@ -198,8 +236,35 @@ function genreRows(items) {
   }
   return rows;
 }
+var RAIL_TITLES = {
+  trending: "Tendencia",
+  popular: "Popular",
+  recent: "Novedades",
+  new: "Novedades",
+  for_you: "Para ti",
+  foryou: "Para ti",
+  top: "Lo m\xE1s visto",
+  because: "Porque viste algo as\xED",
+  recommended: "Recomendado para ti",
+  action: "Acci\xF3n",
+  drama: "Drama",
+  comedy: "Comedia"
+};
+function railTitle(rail2) {
+  if (rail2.genre) return cap(rail2.genre);
+  const key = String(rail2.key || "").toLowerCase();
+  for (const k in RAIL_TITLES) if (key.includes(k)) return RAIL_TITLES[k];
+  return key ? cap(key) : "Recomendado";
+}
+function railKind(rail2) {
+  const t = String(rail2.kind || rail2.contentType || "").toLowerCase();
+  if (t.includes("movie")) return "movie";
+  if (t.includes("tv") || t.includes("serie")) return "tv";
+  return "mixed";
+}
 async function home() {
-  const [tMovies, movies, tSeries, popSeries, recSeries, updSeries, anime, recAnime] = await Promise.all([
+  const [recs, tMovies, movies, tSeries, popSeries, recSeries, updSeries, anime, recAnime, cols] = await Promise.all([
+    nova.recommendations(),
     nova.trendingMovies(20),
     nova.movies(0, 150),
     nova.trendingSeries(20),
@@ -207,21 +272,38 @@ async function home() {
     nova.recentSeries(40),
     nova.recentlyUpdatedSeries(40),
     nova.animeTrending(30),
-    nova.animes(40, 0, "recent")
-  ].map((p) => p.catch(() => [])));
+    nova.animes(40, 0, "recent"),
+    nova.tvCollections()
+  ].map((p) => p.catch(() => null)));
   const mv = arr(movies).map(movieItem);
-  const rows = [
-    { id: "trending-movies", title: "Pel\xEDculas en tendencia", kind: "movie", items: arr(tMovies).map(movieItem) },
+  const rows = [];
+  rows.push({ id: "trending-movies", title: "Pel\xEDculas en tendencia", kind: "movie", items: arr(tMovies).map(movieItem) });
+  for (const rail2 of arr(recs && recs.rails)) {
+    const items = arr(rail2.items).map(recItem).filter((it) => it.title && (it.poster || it.backdrop));
+    if (items.length >= 4) rows.push({ id: "rail:" + (rail2.key || rail2.genre || rows.length), title: railTitle(rail2), kind: railKind(rail2), items: items.slice(0, 30) });
+  }
+  rows.push(
     { id: "movies", title: "Pel\xEDculas nuevas", kind: "movie", items: mv, ref: "row:movies" },
     { id: "trending-series", title: "Series en tendencia", kind: "tv", items: arr(tSeries).map(seriesItem) },
     { id: "popular-series", title: "Series populares", kind: "tv", items: arr(popSeries).map(seriesItem), ref: "row:series-popular" },
     { id: "recent-series", title: "Series recientes", kind: "tv", items: arr(recSeries).map(seriesItem), ref: "row:series-recent" },
     { id: "updated-series", title: "Series actualizadas", kind: "tv", items: arr(updSeries).map(seriesItem) },
     { id: "anime", title: "Anime en tendencia", kind: "tv", items: arr(anime).map(animeItem) },
-    { id: "anime-recent", title: "Anime reciente", kind: "tv", items: arr(recAnime).map(animeItem) },
-    ...genreRows(mv)
-  ];
-  return rows.filter((r) => r.items.length);
+    { id: "anime-recent", title: "Anime reciente", kind: "tv", items: arr(recAnime).map(animeItem) }
+  );
+  for (const col of arr(cols && cols.collections)) {
+    const items = arr(col.items).map((x) => x && x.type === "movie" ? movieItem(x) : seriesItem(x)).filter((it) => it.title);
+    if (items.length >= 4) rows.push({ id: "col:" + (col.id || col.title), title: col.title || "Colecci\xF3n", kind: "mixed", items: items.slice(0, 30) });
+  }
+  rows.push(...genreRows(mv));
+  const seen = /* @__PURE__ */ new Set();
+  return rows.filter((r) => {
+    if (!r.items.length) return false;
+    const t = r.title.toLowerCase();
+    if (seen.has(t)) return false;
+    seen.add(t);
+    return true;
+  });
 }
 async function browse(r, cursor) {
   const skip = cursor ? Number(cursor) : 0;
@@ -1851,7 +1933,7 @@ var memo = (
 );
 var https = (u) => typeof u === "string" && /^https:\/\//.test(u);
 var store = () => globalThis.kino && globalThis.kino.storage || null;
-var cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ") : "";
+var cap2 = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ") : "";
 function cardOf2(it, maps, top) {
   if (!it || !it.id || !it.ref || !it.title) return null;
   const id = String(it.ref).charAt(0) + "_" + it.id;
@@ -1861,7 +1943,7 @@ function cardOf2(it, maps, top) {
   if (it.rating !== void 0) c.rating = it.rating;
   if (it.year !== void 0) c.year = it.year;
   if (it.ids && it.ids.tmdb) c.ids = { tmdb: it.ids.tmdb };
-  const g = Array.isArray(it.genreSlugs) ? cap(it.genreSlugs[0]) : "";
+  const g = Array.isArray(it.genreSlugs) ? cap2(it.genreSlugs[0]) : "";
   if (g) maps.genre[id] = g;
   if (top && typeof it.overview === "string" && it.overview) maps.overview[id] = it.overview.slice(0, 160);
   return c;
