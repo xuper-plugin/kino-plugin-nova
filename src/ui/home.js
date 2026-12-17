@@ -1,7 +1,7 @@
 // The Cine home on the phone: the hero carousel edge to edge under the floating pill and Search, then the rows. It is a pure view
 // of `data` (src/data/home.js loads it by an event); without data it draws skeletons, or a retry banner when the load failed.
 import { caps } from "./caps.js";
-import { shell, snap, sp } from "./shell.js";
+import { shell, snap, sp, SECTIONS } from "./shell.js";
 import { heroSlides, heroView, heroSkeleton } from "./hero.js";
 import { homeRows } from "./rows.js";
 
@@ -31,6 +31,10 @@ const railSkeleton = (n) => ({ type: "Column", key: "skel" + n, gap: 8, children
 /** The root fields of a section's screen: the load timer, and Back to the first section from any other one. */
 export const sectionRoot = (state, section, waiting = false) => ({ ...loadRoot(state, waiting), ...(section === "home" ? {} : { onBack: "nav.home" }) });
 
+/** The phone's three section buttons (the active one filled, the others plain), above the Top 10. */
+const sectionTabs = (section) => ({ type: "Row", key: "sectionTabs", gap: 8, children: SECTIONS.map((s) => ({
+  type: section === s.id ? "ElevatedButton" : "TextButton", key: "tab-" + s.id, labelText: s.label, labelTextEn: s.labelEn, flex: 1, onPressed: "nav." + s.id })) });
+
 /** The home screen for [ctx] from [data] (or null while it is not in). `section` / `kind` let the sections reuse it. */
 export function homeView(ctx, data, { section = "home", kind } = {}) {
   const c = caps(ctx);
@@ -45,6 +49,7 @@ export function homeView(ctx, data, { section = "home", kind } = {}) {
     : failed ? [{ type: "MaterialBanner", key: "loadFailed", role: "error", text: "No pudimos cargar el catálogo.", textEn: "We could not load the catalog.",
       action: { label: "Reintentar", labelEn: "Retry", onTap: HOME_RETRY } }]
       : [railSkeleton(1), railSkeleton(2)])];
+  if (!(ctx && ctx.device === "tv")) { const i = rows.findIndex((r) => r.key === "top10"); rows.splice(i < 0 ? 0 : i, 0, sectionTabs(section)); }
   const body = { type: "SingleChildScrollView", key: "home-scroll", ...(c.immersive || (ctx && ctx.device === "tv") ? { positioned: { top: 0, left: 0, right: 0, bottom: 0 } } : { flex: 1 }), children: [
     head,
     { type: "Column", key: "homeRows", gap: 24, padding: side, crossAxisAlignment: "stretch", children: rows },

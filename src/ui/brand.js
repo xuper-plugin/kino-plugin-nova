@@ -9,5 +9,5 @@ export const scrimDown = () => SCRIM_DOWN;
 /** A ramp from #0B0A10 at 0.88 (top) to transparent (bottom), 16 x 64. */
 export const scrimTop = () => SCRIM_TOP;
 export const scrimRight = () => SCRIM_RIGHT;
-/** The outlined number 1 to 10 as `{ url, aspect }` (outline #6E6690, fill the page's colour); null outside 1..10. */
+/** The outlined number 1 to 10 as `{ url, aspect }` (outline #8B5CF6, fill the page's colour); null outside 1..10. */
 export const numberArt = (n) => { const a = NUMBERS[Math.trunc(Number(n)) - 1]; return a ? { url: a[0], aspect: a[1] } : null; };

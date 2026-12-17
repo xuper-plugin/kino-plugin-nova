@@ -1,6 +1,6 @@
 // The Cine frame every catalog screen sits in (owner's choice, 2026-12-01): the plugin's own bar-less look when Kino can draw
 // it (`caps` has "immersive"), a merged bar when it cannot.
-//   phone, immersive  full screen: a floating pill "NOVA ▾" top-left opens the menu, Search top-right LEFT of Kino's own
+//   phone, immersive  full screen: a floating logo pill top-left (sections are 3 buttons in the home, see home.js), Search top-right LEFT of Kino's own
 //                     floating Close (the plugin never draws a Close here), both clear of the insets.
 //   phone, degraded   one AppBar merged into Kino's (Close as the leading, the wordmark, a menu button and Search).
 //   tv                a top text nav (NOVA · Inicio · Películas · Series · Buscar · Recargar);
@@ -8,6 +8,7 @@
 // The body is whatever the section draws; the sections themselves are state.section (see SECTIONS / navSection).
 import { caps } from "./caps.js";
 import { scrimTop } from "./brand.js";
+import { LOGO } from "./logo.js";
 
 const PILL_TOP = 8; // dp under the status bar
 const PILL_H = 48; // on Kino's size scale; the logo icon (40) and the wordmark (24) fit in it
@@ -39,16 +40,17 @@ export const isSection = (id) => id === "menu" || SECTIONS.some((s) => s.id === 
  */
 const searchGo = (c) => (c.searchHere ? { go: { search: { q: "" } } } : { go: { searchScreen: true } });
 const twin = (es, en, k = "labelText") => ({ [k]: es, [k + "En"]: en });
-// NOVA has no wordmark picture: the brand is a bold Text in the accent colour (no network, no host).
-const mark = () => ({ type: "Text", key: "wordmark", style: "h5", bold: true, color: "primary", text: "NOVA", textEn: "NOVA" });
+// The brand: the app logo as an Image on the phone; the TV nav keeps the bold Text (see tvNav).
+const mark = () => ({ type: "Image", key: "wordmark", url: LOGO, aspect: "1:1", fit: "contain", h: 40, w: 40, alt: "NOVA", altEn: "NOVA" });
+const textMark = () => ({ type: "Text", key: "tvWordmark", style: "h5", bold: true, color: "primary", text: "NOVA", textEn: "NOVA" });
 const iconButton = (key, icon, es, en, onPressed) => ({ type: "IconButton", key, icon, ...twin(es, en), ...twin(es, en, "tooltip"), onPressed });
 
 /** The phone's floating menu pill: wordmark and a chevron on a rounded surface, one press opens the menu. */
 function pill(top, left) {
-  return { type: "Row", key: "menuPill", gap: 4, crossAxisAlignment: "center", padding: { top: 0, bottom: 0, start: 12, end: 8 }, h: PILL_H,
+  return { type: "Row", key: "menuPill", gap: 4, crossAxisAlignment: "center", padding: { top: 0, bottom: 0, start: 8, end: 8 }, h: PILL_H,
     radius: "full", background: "surface", onTap: "nav.menu", ...twin("Menú", "Menu", "tooltip"),
     positioned: { top, left },
-    children: [mark(), { type: "Icon", key: "pillChevron", name: "expand_more" }] };
+    children: [mark()] };
 }
 
 /** The phone's Search: a round 40 dp holder (positioned) around the button, left of Kino's Close. */
@@ -72,7 +74,7 @@ function tvNav(section, SEARCH) {
   // a section with no tab (e.g. "seen") sends no `value`: Kino then marks the first tab
   const value = tabs.some((t) => t.value === section) ? { value: section } : {};
   return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
-    { ...mark(), key: "tvWordmark" },
+    textMark(),
     { type: "tabs", key: "tvTabs", flex: 1, divider: false, onChange: "nav", tabs, ...value },
     iconButton("nav-search", "search", "Buscar", "Search", SEARCH),
     iconButton("nav-refresh", "refresh", "Recargar", "Reload", "refreshHome"),
