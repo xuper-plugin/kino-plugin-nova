@@ -1,0 +1,11 @@
+{
+  "name": "kino-plugin-nova",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "validate": "npm run build && node sdk/validate.mjs . --repo xuper-plugin/kino-plugin-nova"
+  },
+  "devDependencies": { "esbuild": "^0.21.0" }
+}
