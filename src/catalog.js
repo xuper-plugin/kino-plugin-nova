@@ -16,7 +16,7 @@ function genreRows(items) {
   const rows = [];
   for (const g of GENRE_ORDER) {
     const list = by[g];
-    if (list && list.length >= 6) rows.push({ id: "g:" + g, title: g, kind: "movie", items: list.slice(0, 30) });
+    if (list && list.length >= 6) rows.push({ id: "g:" + g, title: g + " para ti", kind: "movie", items: list.slice(0, 30) });
   }
   return rows;
 }
@@ -41,6 +41,7 @@ function railKind(rail) {
 
 // home() -> Row[]. Rails personalizados del app (recommendations) + todo el catálogo + géneros.
 export async function home() {
+  nova.registerDevice().catch(() => {}); // registra el aparato (para que recommendations personalice con el tiempo)
   const [recs, tMovies, movies, tSeries, popSeries, recSeries, updSeries, anime, recAnime, cols] = await Promise.all([
     nova.recommendations(), nova.trendingMovies(20), nova.movies(0, 150), nova.trendingSeries(20),
     nova.popularSeries(40), nova.recentSeries(40), nova.recentlyUpdatedSeries(40),
@@ -51,12 +52,14 @@ export async function home() {
   const rows = [];
   // 1) Top 10 / hero: tendencia de películas (buildHome usa rows[0] como Top 10)
   rows.push({ id: "trending-movies", title: "Películas en tendencia", kind: "movie", items: arr(tMovies).map(movieItem) });
-  // 2) Rails personalizados del app (recommendations)
+  // 2) Rails personalizados del backend (recommendations); si el backend aún no los tiene, van los de género
   for (const rail of arr(recs && recs.rails)) {
     const items = arr(rail.items).map(recItem).filter((it) => it.title && (it.poster || it.backdrop));
     if (items.length >= 4) rows.push({ id: "rail:" + (rail.key || rail.genre || rows.length), title: railTitle(rail), kind: railKind(rail), items: items.slice(0, 30) });
   }
-  // 3) Catálogo completo
+  // 3) Filas por género ("<Género> para ti"), como el app, armadas de las pelis traídas
+  rows.push(...genreRows(mv));
+  // 4) Catálogo completo
   rows.push(
     { id: "movies", title: "Películas nuevas", kind: "movie", items: mv, ref: "row:movies" },
     { id: "trending-series", title: "Series en tendencia", kind: "tv", items: arr(tSeries).map(seriesItem) },
@@ -71,8 +74,6 @@ export async function home() {
     const items = arr(col.items).map((x) => (x && x.type === "movie" ? movieItem(x) : seriesItem(x))).filter((it) => it.title);
     if (items.length >= 4) rows.push({ id: "col:" + (col.id || col.title), title: col.title || "Colección", kind: "mixed", items: items.slice(0, 30) });
   }
-  // 5) Filas por género (de las pelis ya traídas)
-  rows.push(...genreRows(mv));
 
   // dedupe por título; descarta filas vacías
   const seen = new Set();

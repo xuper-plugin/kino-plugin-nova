@@ -51,8 +51,32 @@ async function get(path, params) {
   return r.json();
 }
 
+// POST autenticado (solo para registrar el dispositivo).
+async function post(path, bodyObj) {
+  const kino = getKino();
+  const url = NOVA_BASE + path.replace(/^\//, "");
+  const r = await kino.fetch(url, {
+    method: "POST",
+    headers: {
+      "X-Nova-Client-Build": NOVA_BUILD,
+      "X-Nova-Attest": makeAttest(kino, { build: NOVA_BUILD }),
+      "User-Agent": OKHTTP_UA,
+    },
+    body: { json: bodyObj },
+  });
+  if (!r.ok) throw kino.error("unavailable", "NOVA respondió " + r.status);
+  return r.json();
+}
+
 export const nova = {
   get, // expuesto para endpoints puntuales
+
+  // Registra el aparato (como hace el app al arrancar), para que recommendations personalice.
+  registerDevice: () => post("telemetry/device", {
+    device_id: accountKey().replace(/^device-/, ""),
+    device_model: "Kino", platform: "android",
+    android_version: "13", app_version: "1.3.0", webview_version: "",
+  }),
 
   // --- catálogo / home ---
   trendingMovies: (limit = 20, window = "week") => get("movies/trending", { limit, window }),

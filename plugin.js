@@ -58,9 +58,33 @@ async function get(path, params) {
   if (!r.ok) throw kino.error("unavailable", "NOVA respondi\xF3 " + r.status);
   return r.json();
 }
+async function post(path, bodyObj) {
+  const kino = getKino();
+  const url = NOVA_BASE + path.replace(/^\//, "");
+  const r = await kino.fetch(url, {
+    method: "POST",
+    headers: {
+      "X-Nova-Client-Build": NOVA_BUILD,
+      "X-Nova-Attest": makeAttest(kino, { build: NOVA_BUILD }),
+      "User-Agent": OKHTTP_UA
+    },
+    body: { json: bodyObj }
+  });
+  if (!r.ok) throw kino.error("unavailable", "NOVA respondi\xF3 " + r.status);
+  return r.json();
+}
 var nova = {
   get,
   // expuesto para endpoints puntuales
+  // Registra el aparato (como hace el app al arrancar), para que recommendations personalice.
+  registerDevice: () => post("telemetry/device", {
+    device_id: accountKey().replace(/^device-/, ""),
+    device_model: "Kino",
+    platform: "android",
+    android_version: "13",
+    app_version: "1.3.0",
+    webview_version: ""
+  }),
   // --- catálogo / home ---
   trendingMovies: (limit = 20, window = "week") => get("movies/trending", { limit, window }),
   movies: (skip = 0, limit = 60, sort) => get("movies/", { skip, limit, sort }),
@@ -232,7 +256,7 @@ function genreRows(items) {
   const rows = [];
   for (const g of GENRE_ORDER) {
     const list = by[g];
-    if (list && list.length >= 6) rows.push({ id: "g:" + g, title: g, kind: "movie", items: list.slice(0, 30) });
+    if (list && list.length >= 6) rows.push({ id: "g:" + g, title: g + " para ti", kind: "movie", items: list.slice(0, 30) });
   }
   return rows;
 }
@@ -259,6 +283,8 @@ function railKind(rail2) {
   return "mixed";
 }
 async function home() {
+  nova.registerDevice().catch(() => {
+  });
   const [recs, tMovies, movies, tSeries, popSeries, recSeries, updSeries, anime, recAnime, cols] = await Promise.all([
     nova.recommendations(),
     nova.trendingMovies(20),
@@ -278,6 +304,7 @@ async function home() {
     const items = arr(rail2.items).map(recItem).filter((it) => it.title && (it.poster || it.backdrop));
     if (items.length >= 4) rows.push({ id: "rail:" + (rail2.key || rail2.genre || rows.length), title: railTitle(rail2), kind: railKind(rail2), items: items.slice(0, 30) });
   }
+  rows.push(...genreRows(mv));
   rows.push(
     { id: "movies", title: "Pel\xEDculas nuevas", kind: "movie", items: mv, ref: "row:movies" },
     { id: "trending-series", title: "Series en tendencia", kind: "tv", items: arr(tSeries).map(seriesItem) },
@@ -291,7 +318,6 @@ async function home() {
     const items = arr(col.items).map((x) => x && x.type === "movie" ? movieItem(x) : seriesItem(x)).filter((it) => it.title);
     if (items.length >= 4) rows.push({ id: "col:" + (col.id || col.title), title: col.title || "Colecci\xF3n", kind: "mixed", items: items.slice(0, 30) });
   }
-  rows.push(...genreRows(mv));
   const seen = /* @__PURE__ */ new Set();
   return rows.filter((r) => {
     if (!r.items.length) return false;
