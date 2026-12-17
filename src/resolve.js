@@ -117,33 +117,43 @@ function embedsOf(resp) {
     });
 }
 
-// Construye el Stream de Kino a partir de una lista de embeds de NOVA.
+const MAX_TRIES = 6;          // cuántos embeds abrimos ya mismo (megavideo: tope + presupuesto)
+const TRY_BUDGET_MS = 12000;  // tras esto, el resto se ofrece como alternativa perezosa
+const EXPIRES_S = 3600;       // las URLs de VOE/etc. caducan: Kino re-resuelve al expirar
+
+// Construye el Stream de Kino: abre la 1ª que pueda (con presupuesto) y ofrece el resto
+// como copias perezosas; las que se intentaron y fallaron van al final.
 async function streamFromEmbeds(embeds) {
   const kino = getKino();
-  const alternatives = [];
+  const started = Date.now();
+  const ok = [];     // aún no probadas (candidatas limpias para alternativas)
+  const bad = [];    // probadas y fallaron -> al final
   let primary = null;
+  let tries = 0;
   for (const e of embeds) {
     const embedUrl = e.embed_url || e.origin_url;
     const label = (e.host || e.provider || "Servidor") + (e.quality ? " · " + e.quality : "");
-    if (!primary) {
+    if (!primary && tries < MAX_TRIES && Date.now() - started < TRY_BUDGET_MS) {
       const direct = directOf(e);
+      if (!direct) tries++;
       const s = direct || await resolveOne(embedUrl);
       if (s) { primary = { ...s, label }; continue; }
+      bad.push({ label, ref: lazyRef(embedUrl) }); // se intentó y falló
     } else {
-      alternatives.push({ label, ref: lazyRef(embedUrl) });
+      ok.push({ label, ref: lazyRef(embedUrl) });
     }
   }
-  if (!primary) {
-    throw kino.error("unavailable", "Ningún servidor pudo abrirse");
-  }
+  if (!primary) throw kino.error("unavailable", "Ningún servidor pudo abrirse");
   const out = {
     url: primary.url,
     headers: primary.headers,
     mime: primary.mime,
     label: primary.label,
+    expiresInSeconds: EXPIRES_S,
   };
   if (primary.subtitles) out.subtitles = primary.subtitles;
-  if (alternatives.length) out.alternatives = alternatives.slice(0, 8);
+  const alternatives = [...ok, ...bad].slice(0, 8); // no probadas primero, las fallidas al final
+  if (alternatives.length) out.alternatives = alternatives;
   return out;
 }
 
@@ -155,7 +165,7 @@ export async function resolve(r) {
   if (lazy) {
     const s = await resolveOne(lazy); // kino-resolver, con fallback al server de NOVA
     if (!s) throw kino.error("unavailable", "El servidor no respondió");
-    return { url: s.url, headers: s.headers, mime: s.mime, subtitles: s.subtitles };
+    return { url: s.url, headers: s.headers, mime: s.mime, subtitles: s.subtitles, expiresInSeconds: EXPIRES_S };
   }
 
   const p = ref.parse(r);

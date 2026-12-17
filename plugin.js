@@ -359,35 +359,43 @@ function embedsOf(resp) {
     return pri(a) - pri(b);
   });
 }
+var MAX_TRIES = 6;
+var TRY_BUDGET_MS = 12e3;
+var EXPIRES_S = 3600;
 async function streamFromEmbeds(embeds) {
   const kino = getKino2();
-  const alternatives = [];
+  const started = Date.now();
+  const ok = [];
+  const bad = [];
   let primary = null;
+  let tries = 0;
   for (const e of embeds) {
     const embedUrl = e.embed_url || e.origin_url;
     const label = (e.host || e.provider || "Servidor") + (e.quality ? " \xB7 " + e.quality : "");
-    if (!primary) {
+    if (!primary && tries < MAX_TRIES && Date.now() - started < TRY_BUDGET_MS) {
       const direct = directOf(e);
+      if (!direct) tries++;
       const s = direct || await resolveOne(embedUrl);
       if (s) {
         primary = { ...s, label };
         continue;
       }
+      bad.push({ label, ref: lazyRef(embedUrl) });
     } else {
-      alternatives.push({ label, ref: lazyRef(embedUrl) });
+      ok.push({ label, ref: lazyRef(embedUrl) });
     }
   }
-  if (!primary) {
-    throw kino.error("unavailable", "Ning\xFAn servidor pudo abrirse");
-  }
+  if (!primary) throw kino.error("unavailable", "Ning\xFAn servidor pudo abrirse");
   const out = {
     url: primary.url,
     headers: primary.headers,
     mime: primary.mime,
-    label: primary.label
+    label: primary.label,
+    expiresInSeconds: EXPIRES_S
   };
   if (primary.subtitles) out.subtitles = primary.subtitles;
-  if (alternatives.length) out.alternatives = alternatives.slice(0, 8);
+  const alternatives = [...ok, ...bad].slice(0, 8);
+  if (alternatives.length) out.alternatives = alternatives;
   return out;
 }
 async function resolve(r) {
@@ -396,7 +404,7 @@ async function resolve(r) {
   if (lazy) {
     const s = await resolveOne(lazy);
     if (!s) throw kino.error("unavailable", "El servidor no respondi\xF3");
-    return { url: s.url, headers: s.headers, mime: s.mime, subtitles: s.subtitles };
+    return { url: s.url, headers: s.headers, mime: s.mime, subtitles: s.subtitles, expiresInSeconds: EXPIRES_S };
   }
   const p = ref.parse(r);
   if (p.kind === "channel") {
