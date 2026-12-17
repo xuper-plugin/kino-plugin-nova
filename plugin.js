@@ -174,20 +174,52 @@ function animeItem(a) {
 function arr(x) {
   return Array.isArray(x) ? x : [];
 }
+var GENRE_ORDER = [
+  "Acci\xF3n",
+  "Comedia",
+  "Terror",
+  "Ciencia ficci\xF3n",
+  "Drama",
+  "Animaci\xF3n",
+  "Aventura",
+  "Suspense",
+  "Romance",
+  "Fantas\xEDa",
+  "Crimen",
+  "Documental"
+];
+function genreRows(items) {
+  const by = {};
+  for (const it of items) for (const g of it.genreSlugs || []) (by[g] = by[g] || []).push(it);
+  const rows = [];
+  for (const g of GENRE_ORDER) {
+    const list = by[g];
+    if (list && list.length >= 6) rows.push({ id: "g:" + g, title: g, kind: "movie", items: list.slice(0, 30) });
+  }
+  return rows;
+}
 async function home() {
-  const [tMovies, popSeries, recSeries, tAnime, movies] = await Promise.all([
-    nova.trendingMovies(20).catch(() => []),
-    nova.popularSeries(30).catch(() => []),
-    nova.recentSeries(30).catch(() => []),
-    nova.animeTrending(20).catch(() => []),
-    nova.movies(0, 40).catch(() => [])
-  ]);
+  const [tMovies, movies, tSeries, popSeries, recSeries, updSeries, anime, recAnime] = await Promise.all([
+    nova.trendingMovies(20),
+    nova.movies(0, 150),
+    nova.trendingSeries(20),
+    nova.popularSeries(40),
+    nova.recentSeries(40),
+    nova.recentlyUpdatedSeries(40),
+    nova.animeTrending(30),
+    nova.animes(40, 0, "recent")
+  ].map((p) => p.catch(() => [])));
+  const mv = arr(movies).map(movieItem);
   const rows = [
-    { id: "trending-movies", title: "Pel\xEDculas en tendencia", items: arr(tMovies).map(movieItem) },
-    { id: "movies", title: "Pel\xEDculas", items: arr(movies).map(movieItem), ref: "row:movies" },
-    { id: "popular-series", title: "Series populares", items: arr(popSeries).map(seriesItem), ref: "row:series-popular" },
-    { id: "recent-series", title: "Series recientes", items: arr(recSeries).map(seriesItem), ref: "row:series-recent" },
-    { id: "anime", title: "Anime", items: arr(tAnime).map(animeItem) }
+    { id: "trending-movies", title: "Pel\xEDculas en tendencia", kind: "movie", items: arr(tMovies).map(movieItem) },
+    { id: "movies", title: "Pel\xEDculas nuevas", kind: "movie", items: mv, ref: "row:movies" },
+    { id: "trending-series", title: "Series en tendencia", kind: "tv", items: arr(tSeries).map(seriesItem) },
+    { id: "popular-series", title: "Series populares", kind: "tv", items: arr(popSeries).map(seriesItem), ref: "row:series-popular" },
+    { id: "recent-series", title: "Series recientes", kind: "tv", items: arr(recSeries).map(seriesItem), ref: "row:series-recent" },
+    { id: "updated-series", title: "Series actualizadas", kind: "tv", items: arr(updSeries).map(seriesItem) },
+    { id: "anime", title: "Anime en tendencia", kind: "tv", items: arr(anime).map(animeItem) },
+    { id: "anime-recent", title: "Anime reciente", kind: "tv", items: arr(recAnime).map(animeItem) },
+    ...genreRows(mv)
   ];
   return rows.filter((r) => r.items.length);
 }
@@ -287,6 +319,29 @@ function getKino2() {
 }
 function isTorrent(embed) {
   return TORRENT.test(JSON.stringify(embed || {}));
+}
+var CHANNEL_UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+function channelHeaders(url) {
+  const m = /^(https?:)\/\/([^/]+)/i.exec(url || "");
+  if (!m) return { "User-Agent": CHANNEL_UA };
+  return { "User-Agent": CHANNEL_UA, Referer: m[1] + "//" + m[2] + "/", Origin: m[1] + "//" + m[2] };
+}
+function channelMime(url) {
+  if (/\.mpd(\?|$)/i.test(url)) return "application/dash+xml";
+  if (/\.m3u8(\?|$)/i.test(url)) return "application/vnd.apple.mpegurl";
+  return void 0;
+}
+function channelStreamOf(url) {
+  return { url, mime: channelMime(url), headers: channelHeaders(url) };
+}
+function channelCandidates(ch) {
+  const out = [];
+  const add = (u) => {
+    if (u && !/notice\.mp4/.test(u)) out.push(u);
+  };
+  add(ch && ch.primary_url);
+  for (const b of ch && ch.backup_urls || []) add(typeof b === "string" ? b : b && b.url);
+  return out;
 }
 function directOf(embed) {
   if (embed.origin_url && !embed.requires_extraction) {
@@ -409,13 +464,13 @@ async function resolve(r) {
   const p = ref.parse(r);
   if (p.kind === "channel") {
     const ch = await nova.channelStream(p.id, false);
-    const url = ch && ch.primary_url;
-    if (!url || /notice\.mp4/.test(url)) throw kino.error("unavailable", "Canal no disponible");
-    const mime = /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : void 0;
-    const out = { url, mime };
-    if (Array.isArray(ch.backup_urls) && ch.backup_urls.length) {
-      out.alternatives = ch.backup_urls.map((b) => ({ url: typeof b === "string" ? b : b.url })).filter((a) => a.url);
-    }
+    const urls = channelCandidates(ch);
+    if (!urls.length) throw kino.error("unavailable", "Canal no disponible");
+    const out = channelStreamOf(urls[0]);
+    if (urls.length > 1) out.alternatives = urls.slice(1).map((u) => {
+      const s = channelStreamOf(u);
+      return { url: s.url, mime: s.mime, headers: s.headers };
+    });
     return out;
   }
   let resp;
@@ -1786,10 +1841,10 @@ function menuView(ctx) {
 var KEY2 = "nova:home1";
 var MAX_AGE_MS = 3 * 60 * 60 * 1e3;
 var KEEP_TTL_MS = 24 * 3600 * 1e3;
-var ITEMS_MAX = 12;
+var ITEMS_MAX = 24;
 var FRESH_MAX = 8;
 var TOP_N2 = 10;
-var MAX_BYTES = 9e4;
+var MAX_BYTES = 18e4;
 var memo = (
   /** @type {any} */
   null
@@ -1822,22 +1877,21 @@ var freshOf = (rows) => {
 };
 function buildHome(rows, now = Date.now()) {
   const maps = { genre: {}, overview: {} };
-  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-  const row = (r, id, title, titleEn, top = false) => {
+  const mk = (r, top = false) => {
     if (!r) return null;
     const items = r.items.slice(0, top ? TOP_N2 : ITEMS_MAX).map((it) => cardOf2(it, maps, top)).filter(Boolean);
-    return items.length ? { id, title, titleEn, ...r.ref && !top ? { ref: r.ref } : {}, items } : null;
+    const id = top ? "top10" : r.id;
+    const title = top ? "Top 10 de la semana" : r.title;
+    return items.length ? { id, title, titleEn: r.titleEn || title, ...r.ref && !top ? { ref: r.ref } : {}, items } : null;
   };
+  const rails = (ls) => ls.map((r) => mk(r)).filter(Boolean);
+  const top102 = (ls) => ls[0] ? mk(ls[0], true) : null;
   const list = (...a) => a.filter(Boolean);
-  const topM = row(by["trending-movies"], "top10", "Top 10", "Top 10", true);
-  const topS = row(by["popular-series"], "top10", "Top 10", "Top 10", true);
-  const movies = row(by.movies, "movies", "Pel\xEDculas", "Movies");
-  const popular = row(by["popular-series"], "popular-series", "Series populares", "Popular series");
-  const recent = row(by["recent-series"], "recent-series", "Series recientes", "Recent series");
-  const anime = row(by.anime, "anime", "Anime", "Anime");
-  const home3 = list(topM, movies, popular, recent, anime);
-  const m = list(topM, movies);
-  const s = list(topS, recent, anime);
+  const movieRows = rows.filter((r) => r.kind === "movie");
+  const tvRows = rows.filter((r) => r.kind === "tv");
+  const home3 = list(top102(rows), ...rails(rows.slice(1)));
+  const m = list(top102(movieRows), ...rails(movieRows.slice(1)));
+  const s = list(top102(tvRows), ...rails(tvRows.slice(1)));
   const part = (rs) => ({ rows: rs, fresh: freshOf(rs) });
   return { at: now, rows: home3, fresh: freshOf(home3), m: part(m), s: part(s), genre: maps.genre, overview: maps.overview };
 }

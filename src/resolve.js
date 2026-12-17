@@ -35,6 +35,34 @@ function isTorrent(embed) {
   return TORRENT.test(JSON.stringify(embed || {}));
 }
 
+// --- Canales en vivo (reversado de nb2.b()): el backend ya da primary_url lista;
+// el cliente solo inyecta UA de navegador + Referer/Origin del host y prueba primary + backups.
+const CHANNEL_UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+
+function channelHeaders(url) {
+  const m = /^(https?:)\/\/([^/]+)/i.exec(url || "");
+  if (!m) return { "User-Agent": CHANNEL_UA };
+  return { "User-Agent": CHANNEL_UA, Referer: m[1] + "//" + m[2] + "/", Origin: m[1] + "//" + m[2] };
+}
+
+function channelMime(url) {
+  if (/\.mpd(\?|$)/i.test(url)) return "application/dash+xml";
+  if (/\.m3u8(\?|$)/i.test(url)) return "application/vnd.apple.mpegurl";
+  return undefined;
+}
+
+function channelStreamOf(url) {
+  return { url, mime: channelMime(url), headers: channelHeaders(url) };
+}
+
+function channelCandidates(ch) {
+  const out = [];
+  const add = (u) => { if (u && !/notice\.mp4/.test(u)) out.push(u); };
+  add(ch && ch.primary_url);
+  for (const b of (ch && ch.backup_urls) || []) add(typeof b === "string" ? b : b && b.url);
+  return out;
+}
+
 // Un embed de NOVA ya resuelto a stream directo (sin extracción).
 function directOf(embed) {
   if (embed.origin_url && !embed.requires_extraction) {
@@ -171,13 +199,11 @@ export async function resolve(r) {
   const p = ref.parse(r);
   if (p.kind === "channel") {
     const ch = await nova.channelStream(p.id, false);
-    const url = ch && ch.primary_url;
-    if (!url || /notice\.mp4/.test(url)) throw kino.error("unavailable", "Canal no disponible");
-    const mime = /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : undefined;
-    const out = { url, mime };
-    if (Array.isArray(ch.backup_urls) && ch.backup_urls.length) {
-      out.alternatives = ch.backup_urls.map((b) => ({ url: typeof b === "string" ? b : b.url })).filter((a) => a.url);
-    }
+    const urls = channelCandidates(ch);  // primary_url + backup_urls, sin vacíos ni notice.mp4
+    if (!urls.length) throw kino.error("unavailable", "Canal no disponible");
+    const out = channelStreamOf(urls[0]);
+    // En vivo Kino ignora alternatives, pero las dejamos por si acaso.
+    if (urls.length > 1) out.alternatives = urls.slice(1).map((u) => { const s = channelStreamOf(u); return { url: s.url, mime: s.mime, headers: s.headers }; });
     return out;
   }
 

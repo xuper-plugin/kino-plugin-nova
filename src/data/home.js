@@ -12,10 +12,10 @@ import { home } from "../catalog.js";
 const KEY = "nova:home1";
 const MAX_AGE_MS = 3 * 60 * 60 * 1000;
 const KEEP_TTL_MS = 24 * 3600 * 1000;
-const ITEMS_MAX = 12;
+const ITEMS_MAX = 24;
 const FRESH_MAX = 8;
 const TOP_N = 10;
-const MAX_BYTES = 90000;
+const MAX_BYTES = 180000;
 
 let memo = /** @type {any} */ (null);
 
@@ -46,25 +46,27 @@ const freshOf = (rows) => {
   return out;
 };
 
-/** Builds HomeData from catalog rows (`Row[]`, ids: trending-movies, movies, popular-series, recent-series, anime). */
+/** Builds HomeData from catalog rows (`Row[]` con id/title/kind, el primero es la tendencia = Top 10). */
 export function buildHome(rows, now = Date.now()) {
   const maps = { genre: {}, overview: {} };
-  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-  const row = (r, id, title, titleEn, top = false) => {
+  const mk = (r, top = false) => {
     if (!r) return null;
     const items = r.items.slice(0, top ? TOP_N : ITEMS_MAX).map((it) => cardOf(it, maps, top)).filter(Boolean);
-    return items.length ? { id, title, titleEn, ...(r.ref && !top ? { ref: r.ref } : {}), items } : null;
+    const id = top ? "top10" : r.id;
+    const title = top ? "Top 10 de la semana" : r.title;
+    return items.length ? { id, title, titleEn: r.titleEn || title, ...(r.ref && !top ? { ref: r.ref } : {}), items } : null;
   };
+  const rails = (ls) => ls.map((r) => mk(r)).filter(Boolean);
+  const top10 = (ls) => (ls[0] ? mk(ls[0], true) : null);
   const list = (...a) => a.filter(Boolean);
-  const topM = row(by["trending-movies"], "top10", "Top 10", "Top 10", true);
-  const topS = row(by["popular-series"], "top10", "Top 10", "Top 10", true);
-  const movies = row(by.movies, "movies", "Películas", "Movies");
-  const popular = row(by["popular-series"], "popular-series", "Series populares", "Popular series");
-  const recent = row(by["recent-series"], "recent-series", "Series recientes", "Recent series");
-  const anime = row(by.anime, "anime", "Anime", "Anime");
-  const home = list(topM, movies, popular, recent, anime);
-  const m = list(topM, movies);
-  const s = list(topS, recent, anime);
+
+  const movieRows = rows.filter((r) => r.kind === "movie");
+  const tvRows = rows.filter((r) => r.kind === "tv");
+  // Inicio: Top 10 (tendencia) + todas las filas como rails. Películas/Series: su Top 10 + sus filas.
+  const home = list(top10(rows), ...rails(rows.slice(1)));
+  const m = list(top10(movieRows), ...rails(movieRows.slice(1)));
+  const s = list(top10(tvRows), ...rails(tvRows.slice(1)));
+
   const part = (rs) => ({ rows: rs, fresh: freshOf(rs) });
   return { at: now, rows: home, fresh: freshOf(home), m: part(m), s: part(s), genre: maps.genre, overview: maps.overview };
 }
