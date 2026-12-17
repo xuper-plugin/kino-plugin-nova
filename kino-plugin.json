@@ -1,7 +1,7 @@
 {
   "id": "nova",
   "name": "NOVA",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "apiVersion": 31,
   "discoverable": false,
   "recommends": [
@@ -68,46 +68,6 @@
     "surface": "#17132A",
     "highlight": "#CBB6F7"
   },
-  "appThemes": [
-    {
-      "id": "nova",
-      "name": {
-        "es": "NOVA",
-        "en": "NOVA"
-      },
-      "colors": {
-        "accent": "#7C3AED",
-        "onAccent": "#FFFFFF",
-        "background": "#0B0A10",
-        "surface": "#17132A",
-        "surfaceHigh": "#241C3A",
-        "railPanel": "#120F1E"
-      },
-      "background": {
-        "type": "gradient",
-        "colors": [
-          "#0B0A10",
-          "#1A0A2E"
-        ],
-        "angle": 180
-      },
-      "shape": {
-        "cardRadius": 14,
-        "buttonRadius": 24,
-        "chipRadius": 20
-      },
-      "adjustable": {
-        "colors.accent": {
-          "swatches": [
-            "#7C3AED",
-            "#8B5CF6",
-            "#6D28D9",
-            "#C026D3"
-          ]
-        }
-      }
-    }
-  ],
   "section": {
     "label": "NOVA",
     "labelEn": "NOVA"
@@ -134,6 +94,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "ecf0f77a9fbcce6f8c46cd1c49234437e5d31e65ee3529a550912af6c45912fc5de9e6ab591e2b6812d25e72b5d7c47a387eb9318ee9bea8a6458a879a134800"
+    "value": "5611eaf8126f261b1088f8a7d36fac92fe46e0a61289bb42b63af28d42a7f7761528c05df5741b21bea17c7b715743a802ae40c122c4d47b8ce75dd7de86af04"
   }
 }
