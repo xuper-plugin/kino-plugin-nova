@@ -379,7 +379,7 @@ async function seriesEpisodes(tmdbId, novaId) {
         id: s.number + "x" + e.number,
         ref: ref.episode(tmdbId, s.number, e.number, year, stitle),
         season: s.number,
-        episode: e.number,
+        number: e.number,
         title: e.title || "Episodio " + e.number,
         overview: e.overview || void 0,
         still: e.still_url || void 0,
@@ -401,7 +401,7 @@ async function animeEpisodes(novaId) {
         id: s.number + "x" + e.number,
         ref: ref.animeEp(tmdbId, s.number, e.number, atitle),
         season: s.number,
-        episode: e.number,
+        number: e.number,
         title: e.title || "Episodio " + e.number,
         overview: e.overview || void 0,
         still: e.still_url || void 0
