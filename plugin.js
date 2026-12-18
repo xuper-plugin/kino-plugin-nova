@@ -625,7 +625,7 @@ var CAT_LABEL = {
 async function allChannels() {
   let list = await nova.featuredChannels(500).catch(() => null);
   if (!arr3(list).length) list = await nova.channels({ limit: 500 }).catch(() => []);
-  return arr3(list).filter((c) => c && c.id && c.name);
+  return arr3(list).filter((c) => c && c.id && c.name && !c.is_premium);
 }
 async function liveCategories() {
   const chans = await allChannels();
@@ -653,7 +653,7 @@ async function liveChannels({ categoryId } = {}) {
 async function liveSearch({ query } = {}) {
   if (!query || !query.trim()) return [];
   const list = await nova.searchChannels(query).catch(() => []);
-  return arr3(list).map((c) => ({
+  return arr3(list).filter((c) => c && c.id && c.name && !c.is_premium).map((c) => ({
     id: String(c.id),
     title: c.name,
     ref: ref.channel(c.id),

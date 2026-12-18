@@ -16,7 +16,9 @@ async function allChannels() {
   // featured trae un buen lote; si falla, el listado general.
   let list = await nova.featuredChannels(500).catch(() => null);
   if (!arr(list).length) list = await nova.channels({ limit: 500 }).catch(() => []);
-  return arr(list).filter((c) => c && c.id && c.name);
+  // Los canales premium (is_premium) solo abren con una cuenta de pago de NOVA; la sesión del plugin es
+  // anónima, así que el servidor responde 402 al resolverlos ("exclusivo para miembros Premium"). No los mostramos.
+  return arr(list).filter((c) => c && c.id && c.name && !c.is_premium);
 }
 
 export async function liveCategories() {
@@ -49,7 +51,9 @@ export async function liveChannels({ categoryId } = {}) {
 export async function liveSearch({ query } = {}) {
   if (!query || !query.trim()) return [];
   const list = await nova.searchChannels(query).catch(() => []);
-  return arr(list).map((c) => ({
-    id: String(c.id), title: c.name, ref: ref.channel(c.id), logo: c.logo_url || undefined,
-  }));
+  return arr(list)
+    .filter((c) => c && c.id && c.name && !c.is_premium) // premium = 402 al resolver, no se muestra
+    .map((c) => ({
+      id: String(c.id), title: c.name, ref: ref.channel(c.id), logo: c.logo_url || undefined,
+    }));
 }
