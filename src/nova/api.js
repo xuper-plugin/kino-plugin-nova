@@ -4,6 +4,7 @@
 import { makeAttest, NOVA_BUILD } from "./attest.js";
 
 export const NOVA_BASE = "https://syntorq.com/api/";
+const NOVA_BACKUP = "https://respaldo.nova-tv-oficial.com/api/"; // HOST_BACKUP del app (failover)
 const OKHTTP_UA = "okhttp/4.12.0";
 
 function getKino() {
@@ -51,21 +52,30 @@ async function get(path, params) {
   return r.json();
 }
 
-// POST autenticado (solo para registrar el dispositivo).
-async function post(path, bodyObj) {
+// POST autenticado. host failover (syntorq -> respaldo) solo si se pasan varios bases.
+async function post(path, bodyObj, opts) {
   const kino = getKino();
-  const url = NOVA_BASE + path.replace(/^\//, "");
-  const r = await kino.fetch(url, {
-    method: "POST",
-    headers: {
-      "X-Nova-Client-Build": NOVA_BUILD,
-      "X-Nova-Attest": makeAttest(kino, { build: NOVA_BUILD }),
-      "User-Agent": OKHTTP_UA,
-    },
-    body: { json: bodyObj },
-  });
-  if (!r.ok) throw kino.error("unavailable", "NOVA respondió " + r.status);
-  return r.json();
+  const ua = (opts && opts.ua) || OKHTTP_UA;
+  const bases = opts && opts.failover ? [NOVA_BASE, NOVA_BACKUP] : [NOVA_BASE];
+  let lastErr;
+  for (const base of bases) {
+    let r;
+    try {
+      r = await kino.fetch(base + path.replace(/^\//, ""), {
+        method: "POST",
+        headers: {
+          "X-Nova-Client-Build": NOVA_BUILD,
+          "X-Nova-Attest": makeAttest(kino, { build: NOVA_BUILD }),
+          "User-Agent": ua,
+          "Content-Type": "application/json",
+        },
+        body: { json: bodyObj },
+      });
+    } catch (e) { lastErr = e; continue; }
+    if (r.ok) return r.json();
+    lastErr = kino.error("unavailable", "NOVA respondió " + r.status);
+  }
+  throw lastErr;
 }
 
 export const nova = {
@@ -111,9 +121,11 @@ export const nova = {
   vodEpisodeSources: (tmdbId, season, episode, title, year, imdbId, isAnime = false, language = "latam") =>
     get("vod/sources/tv/" + tmdbId + "/" + season + "/" + episode,
       { title, year, imdb_id: imdbId, is_anime: !!isAnime, language }),
-  // Resolver propio de NOVA (server-side): abre embeds que el kino-resolver no conoce
-  // (vidlink, moviesapi, vidzee, castletv, unlimplay...). Devuelve {success, sources:[{url,...}]}.
-  unifiedResolve: (embedUrl) => get("extract/episode-sources", { url: embedUrl }),
+  // Resolver propio de NOVA (reversado del tráfico real): POST extract/v2 {url} con UA
+  // NovaStreaming/2.0 y failover al host de respaldo. Devuelve {success, streams:[{url,
+  // format, headers:{Referer,User-Agent}, subtitles}]}. Los headers son OBLIGATORIOS para
+  // reproducir (p.ej. NetMirror -> bcdnxw.hakunaymatata.com exige Referer videodownloader.site).
+  extractV2: (embedUrl) => post("extract/v2", { url: embedUrl }, { ua: "NovaStreaming/2.0", failover: true }),
 
   movieSources: (tmdbId, imdbId) => get("sources/movie/" + tmdbId, { imdb_id: imdbId }),
   tvSources: (tmdbId, season, episode, imdbId) =>

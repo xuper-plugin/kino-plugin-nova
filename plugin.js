@@ -15,6 +15,7 @@ function makeAttest(kino, { build = NOVA_BUILD, ts, flags = 0 } = {}) {
 
 // src/nova/api.js
 var NOVA_BASE = "https://syntorq.com/api/";
+var NOVA_BACKUP = "https://respaldo.nova-tv-oficial.com/api/";
 var OKHTTP_UA = "okhttp/4.12.0";
 function getKino() {
   return globalThis.kino;
@@ -58,20 +59,32 @@ async function get(path, params) {
   if (!r.ok) throw kino.error("unavailable", "NOVA respondi\xF3 " + r.status);
   return r.json();
 }
-async function post(path, bodyObj) {
+async function post(path, bodyObj, opts) {
   const kino = getKino();
-  const url = NOVA_BASE + path.replace(/^\//, "");
-  const r = await kino.fetch(url, {
-    method: "POST",
-    headers: {
-      "X-Nova-Client-Build": NOVA_BUILD,
-      "X-Nova-Attest": makeAttest(kino, { build: NOVA_BUILD }),
-      "User-Agent": OKHTTP_UA
-    },
-    body: { json: bodyObj }
-  });
-  if (!r.ok) throw kino.error("unavailable", "NOVA respondi\xF3 " + r.status);
-  return r.json();
+  const ua = opts && opts.ua || OKHTTP_UA;
+  const bases = opts && opts.failover ? [NOVA_BASE, NOVA_BACKUP] : [NOVA_BASE];
+  let lastErr;
+  for (const base of bases) {
+    let r;
+    try {
+      r = await kino.fetch(base + path.replace(/^\//, ""), {
+        method: "POST",
+        headers: {
+          "X-Nova-Client-Build": NOVA_BUILD,
+          "X-Nova-Attest": makeAttest(kino, { build: NOVA_BUILD }),
+          "User-Agent": ua,
+          "Content-Type": "application/json"
+        },
+        body: { json: bodyObj }
+      });
+    } catch (e) {
+      lastErr = e;
+      continue;
+    }
+    if (r.ok) return r.json();
+    lastErr = kino.error("unavailable", "NOVA respondi\xF3 " + r.status);
+  }
+  throw lastErr;
 }
 var nova = {
   get,
@@ -116,9 +129,11 @@ var nova = {
     "vod/sources/tv/" + tmdbId + "/" + season + "/" + episode,
     { title, year, imdb_id: imdbId, is_anime: !!isAnime, language }
   ),
-  // Resolver propio de NOVA (server-side): abre embeds que el kino-resolver no conoce
-  // (vidlink, moviesapi, vidzee, castletv, unlimplay...). Devuelve {success, sources:[{url,...}]}.
-  unifiedResolve: (embedUrl) => get("extract/episode-sources", { url: embedUrl }),
+  // Resolver propio de NOVA (reversado del tráfico real): POST extract/v2 {url} con UA
+  // NovaStreaming/2.0 y failover al host de respaldo. Devuelve {success, streams:[{url,
+  // format, headers:{Referer,User-Agent}, subtitles}]}. Los headers son OBLIGATORIOS para
+  // reproducir (p.ej. NetMirror -> bcdnxw.hakunaymatata.com exige Referer videodownloader.site).
+  extractV2: (embedUrl) => post("extract/v2", { url: embedUrl }, { ua: "NovaStreaming/2.0", failover: true }),
   movieSources: (tmdbId, imdbId) => get("sources/movie/" + tmdbId, { imdb_id: imdbId }),
   tvSources: (tmdbId, season, episode, imdbId) => get("sources/tv/" + tmdbId + "/" + season + "/" + episode, { imdb_id: imdbId }),
   // --- canales en vivo ---
@@ -421,14 +436,6 @@ function knownToResolver(embed) {
 function getKino2() {
   return globalThis.kino;
 }
-var NOVA_STREAM_HOST = /^https?:\/\/[^/]*(syntorq\.com|nova-tv-oficial\.com)/i;
-function withNovaHeaders(s) {
-  if (s && s.url && NOVA_STREAM_HOST.test(s.url)) {
-    s.headers = { ...s.headers || {}, "X-Nova-Segmentos": "desenvolver" };
-    if (!s.headers["User-Agent"]) s.headers["User-Agent"] = PLAYER_UA;
-  }
-  return s;
-}
 function isTorrent(embed) {
   return TORRENT.test(JSON.stringify(embed || {}));
 }
@@ -487,21 +494,26 @@ async function viaResolver(embedUrl) {
 async function viaNovaServer(embedUrl) {
   let resp;
   try {
-    resp = await nova.unifiedResolve(embedUrl);
+    resp = await nova.extractV2(embedUrl);
   } catch {
     return null;
   }
-  const list = resp && resp.sources || [];
-  const usable = list.filter((x) => x && (x.url || x.file) && x.supported !== false && !isTorrent({ url: x.url || x.file }));
-  const s = usable.find((x) => /\.m3u8(\?|$)/i.test(x.url || x.file) || x.type === "hls") || usable[0];
+  const list = resp && resp.success && resp.streams || [];
+  const usable = list.filter((x) => x && x.url && !isTorrent({ url: x.url }));
+  const s = usable.find((x) => x.format === "hls" || /\.m3u8(\?|$)/i.test(x.url)) || usable[0];
   if (!s) return null;
-  const url = s.url || s.file;
-  const headers = { Referer: embedUrl, "User-Agent": PLAYER_UA };
-  const mime = s.type === "hls" || /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : s.type === "dash" || /\.mpd(\?|$)/i.test(url) ? "application/dash+xml" : void 0;
-  return { url, headers, mime };
+  const headers = s.headers && typeof s.headers === "object" ? { ...s.headers } : {};
+  if (!headers["User-Agent"]) headers["User-Agent"] = PLAYER_UA;
+  const mime = s.format === "hls" || /\.m3u8(\?|$)/i.test(s.url) ? "application/vnd.apple.mpegurl" : s.format === "dash" || /\.mpd(\?|$)/i.test(s.url) ? "application/dash+xml" : void 0;
+  let subtitles;
+  if (Array.isArray(s.subtitles)) {
+    subtitles = s.subtitles.map((t) => ({ url: t.url || t.file, lang: t.lang, label: t.label })).filter((t) => t.url);
+    if (!subtitles.length) subtitles = void 0;
+  }
+  return { url: s.url, headers, mime, subtitles };
 }
 async function resolveOne(embedUrl) {
-  return withNovaHeaders(await viaResolver(embedUrl) || await viaNovaServer(embedUrl));
+  return await viaResolver(embedUrl) || await viaNovaServer(embedUrl);
 }
 function lazyRef(embedUrl) {
   return "l:" + encodeURIComponent(embedUrl);
@@ -541,7 +553,7 @@ async function streamFromEmbeds(embeds) {
     const embedUrl = e.embed_url || e.origin_url;
     const label = (e.host || e.provider || "Servidor") + (e.quality ? " \xB7 " + e.quality : "");
     if (!primary && tries < MAX_TRIES && Date.now() - started < TRY_BUDGET_MS) {
-      const direct = withNovaHeaders(directOf(e));
+      const direct = directOf(e);
       if (!direct) tries++;
       const s = direct || await resolveOne(embedUrl);
       if (s) {

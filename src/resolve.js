@@ -21,17 +21,6 @@ function getKino() {
   return globalThis.kino;
 }
 
-// Streams servidos por el backend de NOVA (proxy): sus segmentos exigen el header
-// X-Nova-Segmentos (reversado del player; es el único header propio de la app).
-const NOVA_STREAM_HOST = /^https?:\/\/[^/]*(syntorq\.com|nova-tv-oficial\.com)/i;
-function withNovaHeaders(s) {
-  if (s && s.url && NOVA_STREAM_HOST.test(s.url)) {
-    s.headers = { ...(s.headers || {}), "X-Nova-Segmentos": "desenvolver" };
-    if (!s.headers["User-Agent"]) s.headers["User-Agent"] = PLAYER_UA;
-  }
-  return s;
-}
-
 // NOVA marca el idioma en 'language'; lo normalizamos a la etiqueta de Kino.
 function lang(s) {
   const v = String(s || "").toLowerCase();
@@ -108,28 +97,35 @@ async function viaResolver(embedUrl) {
   return { url: pick.url, headers, mime, subtitles: res.subtitles };
 }
 
-// Fallback: resolver propio de NOVA (server-side) para hosts que el kino-resolver no abre.
+// Fallback: resolver propio de NOVA (POST extract/v2) para hosts que el kino-resolver no
+// abre (NetMirror, UnLimPlay, Vidzee...). Devuelve {url, format, headers, subtitles}: los
+// headers (Referer/UA) vienen del backend y son los que hacen reproducir el CDN final.
 async function viaNovaServer(embedUrl) {
   let resp;
   try {
-    resp = await nova.unifiedResolve(embedUrl);
+    resp = await nova.extractV2(embedUrl);
   } catch {
     return null;
   }
-  const list = (resp && resp.sources) || [];
-  const usable = list.filter((x) => x && (x.url || x.file) && x.supported !== false && !isTorrent({ url: x.url || x.file }));
-  const s = usable.find((x) => /\.m3u8(\?|$)/i.test(x.url || x.file) || x.type === "hls") || usable[0];
+  const list = (resp && resp.success && resp.streams) || [];
+  const usable = list.filter((x) => x && x.url && !isTorrent({ url: x.url }));
+  const s = usable.find((x) => x.format === "hls" || /\.m3u8(\?|$)/i.test(x.url)) || usable[0];
   if (!s) return null;
-  const url = s.url || s.file;
-  const headers = { Referer: embedUrl, "User-Agent": PLAYER_UA };
-  const mime = s.type === "hls" || /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl"
-    : s.type === "dash" || /\.mpd(\?|$)/i.test(url) ? "application/dash+xml" : undefined;
-  return { url, headers, mime };
+  const headers = s.headers && typeof s.headers === "object" ? { ...s.headers } : {};
+  if (!headers["User-Agent"]) headers["User-Agent"] = PLAYER_UA;
+  const mime = s.format === "hls" || /\.m3u8(\?|$)/i.test(s.url) ? "application/vnd.apple.mpegurl"
+    : s.format === "dash" || /\.mpd(\?|$)/i.test(s.url) ? "application/dash+xml" : undefined;
+  let subtitles;
+  if (Array.isArray(s.subtitles)) {
+    subtitles = s.subtitles.map((t) => ({ url: t.url || t.file, lang: t.lang, label: t.label })).filter((t) => t.url);
+    if (!subtitles.length) subtitles = undefined;
+  }
+  return { url: s.url, headers, mime, subtitles };
 }
 
 // Abre un embed: primero el kino-resolver; si no puede, el resolver propio de NOVA.
 async function resolveOne(embedUrl) {
-  return withNovaHeaders((await viaResolver(embedUrl)) || (await viaNovaServer(embedUrl)));
+  return (await viaResolver(embedUrl)) || (await viaNovaServer(embedUrl));
 }
 
 // ref perezoso de una alternativa: resuelve un solo embed al elegirlo.
@@ -175,7 +171,7 @@ async function streamFromEmbeds(embeds) {
     const embedUrl = e.embed_url || e.origin_url;
     const label = (e.host || e.provider || "Servidor") + (e.quality ? " · " + e.quality : "");
     if (!primary && tries < MAX_TRIES && Date.now() - started < TRY_BUDGET_MS) {
-      const direct = withNovaHeaders(directOf(e));
+      const direct = directOf(e);
       if (!direct) tries++;
       const s = direct || await resolveOne(embedUrl);
       if (s) { primary = { ...s, label }; continue; }

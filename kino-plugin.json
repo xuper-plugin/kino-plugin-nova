@@ -1,7 +1,7 @@
 {
   "id": "nova",
   "name": "NOVA",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "apiVersion": 31,
   "discoverable": false,
   "recommends": [
@@ -94,6 +94,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "8e1eca93475f6205359b42af10dd7434668461e9dc0f25b2edff9d14e14848df943f3db5665cb38f2504a8d4557c8332057cc32882e351cf8810b2d30c412802"
+    "value": "ffe2651c9c9a4d095bbc089d105358b1ffbcf8d55007a6a6c8afaaac31b80c7c4b74daadfd0844dab05cbfd1bc6c4c57065371065cc97e3e0e2c4e39ba4a2d07"
   }
 }
