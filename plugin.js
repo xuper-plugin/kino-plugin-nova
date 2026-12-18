@@ -421,6 +421,14 @@ function knownToResolver(embed) {
 function getKino2() {
   return globalThis.kino;
 }
+var NOVA_STREAM_HOST = /^https?:\/\/[^/]*(syntorq\.com|nova-tv-oficial\.com)/i;
+function withNovaHeaders(s) {
+  if (s && s.url && NOVA_STREAM_HOST.test(s.url)) {
+    s.headers = { ...s.headers || {}, "X-Nova-Segmentos": "desenvolver" };
+    if (!s.headers["User-Agent"]) s.headers["User-Agent"] = PLAYER_UA;
+  }
+  return s;
+}
 function isTorrent(embed) {
   return TORRENT.test(JSON.stringify(embed || {}));
 }
@@ -493,7 +501,7 @@ async function viaNovaServer(embedUrl) {
   return { url, headers, mime };
 }
 async function resolveOne(embedUrl) {
-  return await viaResolver(embedUrl) || await viaNovaServer(embedUrl);
+  return withNovaHeaders(await viaResolver(embedUrl) || await viaNovaServer(embedUrl));
 }
 function lazyRef(embedUrl) {
   return "l:" + encodeURIComponent(embedUrl);
@@ -533,7 +541,7 @@ async function streamFromEmbeds(embeds) {
     const embedUrl = e.embed_url || e.origin_url;
     const label = (e.host || e.provider || "Servidor") + (e.quality ? " \xB7 " + e.quality : "");
     if (!primary && tries < MAX_TRIES && Date.now() - started < TRY_BUDGET_MS) {
-      const direct = directOf(e);
+      const direct = withNovaHeaders(directOf(e));
       if (!direct) tries++;
       const s = direct || await resolveOne(embedUrl);
       if (s) {

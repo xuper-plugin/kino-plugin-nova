@@ -21,6 +21,17 @@ function getKino() {
   return globalThis.kino;
 }
 
+// Streams servidos por el backend de NOVA (proxy): sus segmentos exigen el header
+// X-Nova-Segmentos (reversado del player; es el único header propio de la app).
+const NOVA_STREAM_HOST = /^https?:\/\/[^/]*(syntorq\.com|nova-tv-oficial\.com)/i;
+function withNovaHeaders(s) {
+  if (s && s.url && NOVA_STREAM_HOST.test(s.url)) {
+    s.headers = { ...(s.headers || {}), "X-Nova-Segmentos": "desenvolver" };
+    if (!s.headers["User-Agent"]) s.headers["User-Agent"] = PLAYER_UA;
+  }
+  return s;
+}
+
 // NOVA marca el idioma en 'language'; lo normalizamos a la etiqueta de Kino.
 function lang(s) {
   const v = String(s || "").toLowerCase();
@@ -118,7 +129,7 @@ async function viaNovaServer(embedUrl) {
 
 // Abre un embed: primero el kino-resolver; si no puede, el resolver propio de NOVA.
 async function resolveOne(embedUrl) {
-  return (await viaResolver(embedUrl)) || (await viaNovaServer(embedUrl));
+  return withNovaHeaders((await viaResolver(embedUrl)) || (await viaNovaServer(embedUrl)));
 }
 
 // ref perezoso de una alternativa: resuelve un solo embed al elegirlo.
@@ -164,7 +175,7 @@ async function streamFromEmbeds(embeds) {
     const embedUrl = e.embed_url || e.origin_url;
     const label = (e.host || e.provider || "Servidor") + (e.quality ? " · " + e.quality : "");
     if (!primary && tries < MAX_TRIES && Date.now() - started < TRY_BUDGET_MS) {
-      const direct = directOf(e);
+      const direct = withNovaHeaders(directOf(e));
       if (!direct) tries++;
       const s = direct || await resolveOne(embedUrl);
       if (s) { primary = { ...s, label }; continue; }
