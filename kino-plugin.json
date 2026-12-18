@@ -1,9 +1,9 @@
 {
   "id": "nova",
   "name": "NOVA",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "apiVersion": 31,
-  "discoverable": false,
+  "discoverable": true,
   "recommends": [
     "xuper-plugin/kino-plugin-kino-resolver",
     "kinotvapp/kino-plugin-imdb-api"
@@ -94,6 +94,6 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "ffe2651c9c9a4d095bbc089d105358b1ffbcf8d55007a6a6c8afaaac31b80c7c4b74daadfd0844dab05cbfd1bc6c4c57065371065cc97e3e0e2c4e39ba4a2d07"
+    "value": "080a3cb2eab1d7ba80681c5d06fa79060f7e4b0afd4117b6af27d8e209dc1cbbcb28771376c02c3d6c8539383ced4908558f6cf3a9c77b2cc11de04660c08808"
   }
 }
