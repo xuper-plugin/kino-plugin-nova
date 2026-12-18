@@ -106,11 +106,13 @@ async function viaNovaServer(embedUrl) {
     return null;
   }
   const list = (resp && resp.sources) || [];
-  const s = list.find((x) => x && (x.url || x.file) && !isTorrent({ url: x.url || x.file }));
+  const usable = list.filter((x) => x && (x.url || x.file) && x.supported !== false && !isTorrent({ url: x.url || x.file }));
+  const s = usable.find((x) => /\.m3u8(\?|$)/i.test(x.url || x.file) || x.type === "hls") || usable[0];
   if (!s) return null;
   const url = s.url || s.file;
   const headers = { Referer: embedUrl, "User-Agent": PLAYER_UA };
-  const mime = /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : undefined;
+  const mime = s.type === "hls" || /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl"
+    : s.type === "dash" || /\.mpd(\?|$)/i.test(url) ? "application/dash+xml" : undefined;
   return { url, headers, mime };
 }
 

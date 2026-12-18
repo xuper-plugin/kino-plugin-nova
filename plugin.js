@@ -118,7 +118,7 @@ var nova = {
   ),
   // Resolver propio de NOVA (server-side): abre embeds que el kino-resolver no conoce
   // (vidlink, moviesapi, vidzee, castletv, unlimplay...). Devuelve {success, sources:[{url,...}]}.
-  unifiedResolve: (embedUrl) => get("unified/episode-sources", { url: embedUrl }),
+  unifiedResolve: (embedUrl) => get("extract/episode-sources", { url: embedUrl }),
   movieSources: (tmdbId, imdbId) => get("sources/movie/" + tmdbId, { imdb_id: imdbId }),
   tvSources: (tmdbId, season, episode, imdbId) => get("sources/tv/" + tmdbId + "/" + season + "/" + episode, { imdb_id: imdbId }),
   // --- canales en vivo ---
@@ -484,11 +484,12 @@ async function viaNovaServer(embedUrl) {
     return null;
   }
   const list = resp && resp.sources || [];
-  const s = list.find((x) => x && (x.url || x.file) && !isTorrent({ url: x.url || x.file }));
+  const usable = list.filter((x) => x && (x.url || x.file) && x.supported !== false && !isTorrent({ url: x.url || x.file }));
+  const s = usable.find((x) => /\.m3u8(\?|$)/i.test(x.url || x.file) || x.type === "hls") || usable[0];
   if (!s) return null;
   const url = s.url || s.file;
   const headers = { Referer: embedUrl, "User-Agent": PLAYER_UA };
-  const mime = /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : void 0;
+  const mime = s.type === "hls" || /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : s.type === "dash" || /\.mpd(\?|$)/i.test(url) ? "application/dash+xml" : void 0;
   return { url, headers, mime };
 }
 async function resolveOne(embedUrl) {
