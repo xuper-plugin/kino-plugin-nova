@@ -99,6 +99,16 @@ const names = (raw, where) => {
   return { list: [...out] };
 };
 
+const BAD_COOKIE_PATHS = "collect.cookiePaths must be a list of up to 8 paths that start with / (1 to 200 characters, no ? # spaces or control characters)";
+
+/** VisualBrowser.cookiePathList: `collect.cookiePaths`, or null when invalid. */
+const cookiePathList = (raw) => {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > 8) return null;
+  for (const p of raw) if (typeof p !== "string" || p.length < 1 || p.length > 200 || p[0] !== "/" || /[\u0000-\u0020\u007f?#\s]/.test(p)) return null;
+  return [...new Set(raw)];
+};
+
 /** VisualBrowser.storageKeys: the localStorage keys of `collect.localStorage` / `doneWhen.localStorage` (no control character). */
 const storageKeys = (raw, where) => {
   if (raw === undefined || raw === null) return { list: [] };
@@ -178,7 +188,7 @@ export function parseOptions(o, declared, secretSettings, anyHost = false) {
       doneUrlMatches = m;
     }
   }
-  let collectCookies = [], collectLocalStorage = [], html = false, finalUrl = false, storeAs = null;
+  let collectCookies = [], collectLocalStorage = [], cookiePaths = [], html = false, finalUrl = false, storeAs = null;
   if (o.collect !== undefined && o.collect !== null) {
     const c = o.collect;
     if (typeof c !== "object" || Array.isArray(c)) return bad("collect must be an object");
@@ -188,6 +198,8 @@ export function parseOptions(o, declared, secretSettings, anyHost = false) {
     const rl = storageKeys(c.localStorage, "collect.localStorage");
     if (rl.error) return bad(rl.error);
     collectLocalStorage = rl.list;
+    cookiePaths = cookiePathList(c.cookiePaths);
+    if (cookiePaths === null) return bad(BAD_COOKIE_PATHS);
     if (c.html !== undefined && c.html !== null) { if (typeof c.html !== "boolean") return bad("collect.html must be true or false"); html = c.html; }
     if (c.finalUrl !== undefined && c.finalUrl !== null) { if (typeof c.finalUrl !== "boolean") return bad("collect.finalUrl must be true or false"); finalUrl = c.finalUrl; }
     if (c.storeAs !== undefined && c.storeAs !== null) {
@@ -234,7 +246,7 @@ export function parseOptions(o, declared, secretSettings, anyHost = false) {
   }
   const rh = hideSelectors(o.hide);
   if (rh.error) return bad(rh.error);
-  return { options: { url: o.url, title, doneCookies, doneUrlMatches, doneLocalStorage, collectCookies, collectLocalStorage, collectHtml: html, collectFinalUrl: finalUrl, storeAs, userAgent, timeoutMs, hide: rh.list, hasDoneWhen: doneCookies.length > 0 || doneUrlMatches !== null || doneLocalStorage.length > 0 } };
+  return { options: { url: o.url, title, doneCookies, doneUrlMatches, doneLocalStorage, collectCookies, collectLocalStorage, cookiePaths, collectHtml: html, collectFinalUrl: finalUrl, storeAs, userAgent, timeoutMs, hide: rh.list, hasDoneWhen: doneCookies.length > 0 || doneUrlMatches !== null || doneLocalStorage.length > 0 } };
 }
 
 /**

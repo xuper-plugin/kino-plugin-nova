@@ -2,6 +2,7 @@
 // xuper-plugin/kino-plugin-latino, alimentado por el catálogo NOVA (src/data/home.js). La pantalla estándar (src/std) queda solo
 // para el gate del resolver (needsResolver) y los eventos que no son del home.
 import { makeStandardScreen } from "../std/index.js";
+import { tgOpen, tgPlainHome, tgDecorate, tgHandle } from "../std/telegram.js"; // Telegram welcome + button (remote switch)
 import { home } from "../catalog.js";
 import { sectionTree } from "./section.js";
 import { menuView, fromOf } from "./menu.js";
@@ -54,7 +55,8 @@ export async function screen(ctx) {
   const data = readHome();
   const st = c.state || {};
   const stale = data && !st.homeLoad && !st.homeFailed && homeStale();
-  return sectionTree(stale ? { ...c, state: { ...st, homeLoad: true } } : c, data, sec);
+  const tree = sectionTree(stale ? { ...c, state: { ...st, homeLoad: true } } : c, data, sec);
+  return sec === "home" ? tgDecorate(tree, c) : tree;
 }
 
 /** Un evento "nav.<sección>" elige sección. */
@@ -73,7 +75,11 @@ export async function screenEvent(ev) {
   try {
     switch (name) {
       case "open":
-        return { state: { homeLoad: homeStale(), homeFailed: false } };
+        // no switch read while the resolver gate is what the person sees
+        if (!(e.installed && e.installed[RESOLVER_REPO])) return { state: { homeLoad: homeStale(), homeFailed: false } };
+        return tgOpen({ state: { homeLoad: homeStale(), homeFailed: false } }, e, { id: "nova", kino: globalThis.kino, allowWelcome: tgPlainHome(e) });
+      case "tgJoin":
+        return tgHandle(e);
       case HOME_TICK:
         try { await loadHome({ force: state.homeForce === true }); return { state: { homeLoad: false, homeFailed: false, homeForce: false } }; } catch {
           return { state: { homeLoad: false, homeFailed: true, homeForce: false } };

@@ -2790,6 +2790,8 @@ class Reader {
     }
     // apiVersion 35, additive: no apiVersion gate; only the person's own tap honours it (run.mjs / the session's rule).
     if (k === "addShortcut") return v === true ? { addShortcut: true } : bad("must be true");
+    // Additive, no apiVersion gate: Kino's own 18+ code prompt; only the person's own tap honours it.
+    if (k === "adultUnlock") return v === true ? { adultUnlock: true } : bad("must be true");
     if (k === "section" || k === "categories" || k === "close" || k === "syncProvider" || k === "searchScreen") return v === true ? { [k]: true } : bad("must be true");
     if (!isObj(v)) return bad("is not an object");
     if (k === "search") {
@@ -3946,7 +3948,7 @@ export function checkScreenForm(tree, formKey) {
 /**
  * What the kit hands `screen(context)`: `{ state, route, device, size, lang }`, the shapes the app's PluginScreenSession
  * sends: `route` is `{ name, params }` (`"main"` at the root), `size` is `{ widthClass, heightClass, orientation }`, `lang`
- * is `"es"` or `"en"`, `activeTheme` the id of this plugin's theme active now, else null, `installed` (Kino 0.9.81) `{ "<repo in the manifest's recommends>": true | false }`, `{}` here (run.mjs fills it from the manifest), `insets` (apiVersion 35) `{ top, bottom, left, right }` in dp, all 0 here, `caps` (apiVersion 35) what this Kino draws, `[]` here. [over] is merged over it key by key. State is Kino's: `inputs` holds the value of every input on
+ * is `"es"` or `"en"`, `activeTheme` the id of this plugin's theme active now, else null, `installed` (Kino 0.9.81) `{ "<repo in the manifest's recommends>": true | false }`, `{}` here (run.mjs fills it from the manifest), `insets` (apiVersion 35) `{ top, bottom, left, right }` in dp, all 0 here, `caps` (apiVersion 35) what this Kino draws, `[]` here, `adultsUnlocked` (Kino 0.9.100) whether Kino's own 18+ lock is open, `false` here. [over] is merged over it key by key. State is Kino's: `inputs` holds the value of every input on
  * screen (what the person or the plugin set, else the value the tree shows: the app fills those in per call and never
  * stores them; the kit has no tree yet, so pass them with --state) and `ui` the local operations' results.
  */
@@ -3955,16 +3957,16 @@ export function fakeScreenContext(over = {}) {
     state: { inputs: {}, ui: { hidden: {}, enabled: {}, open: {} } }, route: { name: "main", params: {} }, device: "phone",
     size: { widthClass: "compact", heightClass: "medium", orientation: "portrait" }, lang: "es", activeTheme: null, installed: {},
     // apiVersion 35: the safe area in dp (0 on a TV) and what this Kino draws; the kit draws none until a test says so.
-    insets: { top: 0, bottom: 0, left: 0, right: 0 }, caps: [], ...over,
+    insets: { top: 0, bottom: 0, left: 0, right: 0 }, caps: [], adultsUnlocked: false, ...over,
   };
 }
 
-/** The `screenEvent` argument: `{ name, arg, value, state, route, device, lang, activeTheme, installed, insets, caps }` (arg and value only when given; insets and caps, apiVersion 35, default to zeros and `[]`), as the app sends it. */
-export function fakeScreenEvent(name, { arg, value, state, route, device, lang, activeTheme, installed, insets, caps } = {}) {
+/** The `screenEvent` argument: `{ name, arg, value, state, route, device, lang, activeTheme, installed, insets, caps, adultsUnlocked }` (arg and value only when given; insets and caps, apiVersion 35, default to zeros and `[]`; adultsUnlocked to false), as the app sends it. */
+export function fakeScreenEvent(name, { arg, value, state, route, device, lang, activeTheme, installed, insets, caps, adultsUnlocked } = {}) {
   const base = fakeScreenContext();
   return {
     name, ...(arg !== undefined ? { arg } : {}), ...(value !== undefined ? { value } : {}),
     state: state ?? base.state, route: route ?? base.route, device: device ?? base.device, lang: lang ?? base.lang, activeTheme: activeTheme ?? base.activeTheme, installed: installed ?? base.installed,
-    insets: insets ?? base.insets, caps: caps ?? base.caps,
+    insets: insets ?? base.insets, caps: caps ?? base.caps, adultsUnlocked: adultsUnlocked ?? base.adultsUnlocked,
   };
 }
